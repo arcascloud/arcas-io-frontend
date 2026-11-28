@@ -1,6 +1,7 @@
 // Pedido Form (ERP) — layout visual equivalente a NuevaFactura.
 // Solo las clases que usa este componente + extras propios.
 
+$columna-b-background: #1d2c38;
 .field {
   margin-bottom: 0.2rem;
 }
@@ -8,12 +9,17 @@
 .nf-side-panel {
   min-width: 275px;
   min-height: 200px;
+    border-color: $columna-b-background;
+      background-color: $columna-b-background;
 }
 
 // ARFM20261030 Columna 2 (panel lateral): en desktop xl se sube para alinear con la tabla;
 // en mobile (col-12 apilado debajo) se anula para que baje y no quede encima de la columna 1
 .nf-side-panel-col {
+  border-radius: 0.5rem;
   margin-top: -100px;
+      border-color: $columna-b-background;
+        background-color: $columna-b-background;
 }
 .nf-col {
   min-width: 0;

@@ -305,7 +305,7 @@
 
       <!-- Columna 2: Campos de header derecho-->
       <div class="col-12 xl:col-3 nf-panel-col">
-        <div class="p-2 for-border-color-alls border-2 border-round m-2 nf-side-panel">
+        <div class="p-2 $bg-bottom border-2 border-round m-2 nf-side-panel">
           @if (linkPago(); as link) {
           <div class="tp-link-card">
             <div class="tp-link-head">
@@ -578,14 +578,14 @@
                   [maxFractionDigits]="2"
                   [useGrouping]="true"
                   size="small"
-                  styleClass="w-full"
+                  styleClass="w-full mb-3"
                   [inputStyle]="{ width: '100%' }"
                   [readonly]="true"
                 />
               </div>
             </div>
 
-            <div class="field">
+            <div class="field btn_justificado">
               <p-button
                 type="button"
                 label="Salir"
@@ -600,8 +600,6 @@
                 type="button"
                 label="Nueva"
                 icon="pi pi-file"
-                variant="text"
-                severity="success"
                 [size]="'small'"
                 [rounded]="true"
                 (onClick)="nueva()"
@@ -614,7 +612,6 @@
                 icon="pi pi-check-circle"
                 [size]="'small'"
                 [rounded]="true"
-                variant="text"
                 severity="success"
                 [loading]="guardando()"
                 (onClick)="facturar()"
@@ -624,8 +621,7 @@
               <p-button
                 type="button"
                 label="Pagar"
-                variant="text"
-                severity="info"
+                severity="success"
                 icon="pi pi-credit-card"
                 [size]="'small'"
                 [rounded]="true"
@@ -649,11 +645,12 @@
   header="Formas de Pago"
   [(visible)]="dialogPagos"
   [modal]="true"
-  [style]="{ width: '80vw', height: '85vh' }"
+  position="right"
+  [style]="{ width: '40vw', height: '100vh', maxHeight: '100dvh', margin: '0' }"
   [contentStyle]="{ overflow: 'auto' }"
   [draggable]="false"
   [resizable]="false"
-  [breakpoints]="{ '960px': '75vw', '640px': '90vw' }"
+  [breakpoints]="{ '960px': '75vw', '640px': '100vw' }"
 >
   <div class="pago-dialog-body">
     <div class="pago-add-row">
@@ -677,7 +674,6 @@
               icon="pi pi-times"
               [rounded]="true"
               severity="danger"
-              variant="text"
               [size]="'small'"
               pTooltip="Quitar pago"
               (onClick)="quitarPago(idx)"

@@ -2,6 +2,7 @@
 // POS Rápido — pantalla 1: escáner fijo, catálogo denso,
 // drawer del carrito y pie fijo con totales + resumen de pago
 // ═══════════════════════════════════════════════════════════
+$bar-background: #09121b;
 
 .pos-page {
   display: flex;
@@ -28,7 +29,7 @@
   gap: 0.75rem;
   flex-wrap: wrap;
   padding: 0.5rem 0.75rem;
-  background: var(--c-card-background, --blue-350);
+  background: var(--c-bg-sidebar-background, --blue-350);
   border: 1px solid var(--c-border, #1e2e3b);
   border-radius: var(--radius-sm, 0.45rem);
 
@@ -149,8 +150,10 @@
 }
 
 .pos-total-mini {
-  font-size: 1rem;
+  font-size: 1.15rem;
+    font-weight: 400;
   margin-right: 0.25rem;
+  color: var(--cyan-500);
 }
 
 // ── Aviso flotante ──
@@ -429,7 +432,7 @@
   gap: 1.25rem;
   flex-wrap: wrap;
   padding: 0.55rem 0.9rem;
-  background: var(--c-card-background, #08131c);
+  background: var(--c-bg-sidebar-background, #08131c);
   border: 1px solid var(--c-border, #1e2e3b);
   border-radius: var(--radius-sm, 0.45rem);
   transition: width 0.3s cubic-bezier(0.32, 0.72, 0, 1);
