@@ -59,13 +59,67 @@ export class RestauranteService {
     return this.isv$;
   }
 
-  /** Bruto e ISV de una línea (sin descuentos ni venta exenta en esta primera versión). */
-  calcularLinea(cantidad: number, precio: number, cfg: ConfigISV): { bruto: number; impuesto: number } {
+  /**
+   * Catálogo de descuentos globales — mismo endpoint y mismo criterio que
+   * pos-rapido (`GET /facturacion/descuentos`, tabla tposdescuentos).
+   * Solo lectura: este ERP prohíbe insertar en catálogos sin autorización.
+   */
+  getDescuentos(): Observable<{ label: string; value: number; porcentaje: number }[]> {
+    return this.api.get<any[]>('/facturacion/descuentos').pipe(
+      map((lista) =>
+        (lista ?? [])
+          .filter((d) => d.sn_activo === 'S')
+          .map((d) => ({
+            label: d.descripcion,
+            value: Number(d.descuentoId),
+            porcentaje: Number(d.porcentaje) || 0,
+          })),
+      ),
+      catchError(() => of([] as { label: string; value: number; porcentaje: number }[])),
+    );
+  }
+
+  /**
+   * Bruto, descuento e ISV de una línea. El ISV se calcula sobre la base ya
+   * descontada. `subtotal` se envía SIEMPRE como bruto: el backend deriva
+   * `total = subTotal + impuesto − descuento` desde el detalle, así que meter
+   * la base en `subtotal` descontaría dos veces.
+   */
+  calcularLinea(
+    cantidad: number,
+    precio: number,
+    cfg: ConfigISV,
+    descuentoPct = 0,
+  ): { bruto: number; impuesto: number; descuento: number } {
     const bruto = this.round2(cantidad * precio);
+    const descuento = this.round2((bruto * descuentoPct) / 100);
+    const base = this.round2(bruto - descuento);
     const impuesto = cfg.incluido
-      ? this.round2((bruto * cfg.tasa) / (1 + cfg.tasa))
-      : this.round2(bruto * cfg.tasa);
-    return { bruto, impuesto };
+      ? this.round2((base * cfg.tasa) / (1 + cfg.tasa))
+      : this.round2(base * cfg.tasa);
+    return { bruto, impuesto, descuento };
+  }
+
+  /** Reparte el porcentaje de descuento global a todas las líneas de una orden. */
+  aplicarDescuento(items: OrdenItem[], descuentoPct: number): Observable<OrdenItem[]> {
+    if (!items.length) return of([]);
+    return this.cargarISV().pipe(
+      switchMap((cfg) =>
+        forkJoin(
+          items.map((item) => {
+            const { bruto, impuesto, descuento } = this.calcularLinea(item.cantidad, item.precioventa, cfg, descuentoPct);
+            return this.api
+              .put<OrdenItem>('/facturacion/pedidos-det', item.pospeddetId, {
+                subtotal: bruto,
+                descuento,
+                p_descuento: descuentoPct,
+                impuesto,
+              })
+              .pipe(map((d) => this.normalizarItem(d)));
+          }),
+        ),
+      ),
+    );
   }
 
   // ───────────────────────── Órdenes ─────────────────────────
@@ -234,10 +288,11 @@ export class RestauranteService {
     ordenId: number,
     producto: { productoId: number; codbarra: string; precio: number },
     nrofila: number,
+    descuentoPct = 0,
   ): Observable<OrdenItem> {
     return this.cargarISV().pipe(
       switchMap((cfg) => {
-        const { bruto, impuesto } = this.calcularLinea(1, producto.precio, cfg);
+        const { bruto, impuesto, descuento } = this.calcularLinea(1, producto.precio, cfg, descuentoPct);
         return this.api.post<OrdenItem>('/facturacion/pedidos-det', {
           pospedmaeId: ordenId,
           productoId: producto.productoId,
@@ -245,8 +300,8 @@ export class RestauranteService {
           cantidad: 1,
           precioventa: producto.precio,
           subtotal: bruto,
-          descuento: 0,
-          p_descuento: 0,
+          descuento,
+          p_descuento: descuentoPct,
           impuesto,
           nrofila,
           // La línea nace en la ronda actual del mesero: PENDIENTE en cocina,
@@ -260,13 +315,15 @@ export class RestauranteService {
     );
   }
 
-  cambiarCantidad(item: OrdenItem, cantidad: number): Observable<OrdenItem> {
+  cambiarCantidad(item: OrdenItem, cantidad: number, descuentoPct = item.p_descuento ?? 0): Observable<OrdenItem> {
     return this.cargarISV().pipe(
       switchMap((cfg) => {
-        const { bruto, impuesto } = this.calcularLinea(cantidad, item.precioventa, cfg);
+        const { bruto, impuesto, descuento } = this.calcularLinea(cantidad, item.precioventa, cfg, descuentoPct);
         return this.api.put<OrdenItem>('/facturacion/pedidos-det', item.pospeddetId, {
           cantidad,
           subtotal: bruto,
+          descuento,
+          p_descuento: descuentoPct,
           impuesto,
         });
       }),
@@ -338,6 +395,7 @@ export class RestauranteService {
       sn_facturado: o.sn_facturado === 'S' ? 'S' : 'N',
       subTotal: Number(o.subTotal) || 0,
       impuesto: Number(o.impuesto) || 0,
+      descuento: Number(o.descuento) || 0,
       total: Number(o.total) || 0,
       // El backend devuelve la fila completa; estos campos NO los lee la pantalla
       // de escritorio, pero sí restaurante-mesero (mesero = ttipogestores.gestorId,
@@ -358,6 +416,8 @@ export class RestauranteService {
       precioventa: Number(d.precioventa) || 0,
       impuesto: Number(d.impuesto) || 0,
       subtotal: Number(d.subtotal) || 0,
+      descuento: Number(d.descuento) || 0,
+      p_descuento: Number(d.p_descuento) || 0,
       nrofila: Number(d.nrofila) || 0,
       sn_entregado: d.sn_entregado === 'S' ? 'S' : 'N',
       // Consulta oficial del mesero (CASE de leyenda + orden por ronda):

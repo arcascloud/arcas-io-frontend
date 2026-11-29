@@ -12,7 +12,9 @@
         @if (!modoFacturacion()) {
         <div class="p-field">
           <label>Nro. cliente <span class="req">*</span></label>
-          <input pInputText [pSize]="'small'" [formControl]="form.get('nrocliente')" maxlength="20" placeholder="Número de cliente" />
+          <input pInputText [pSize]="'small'"
+          readonly
+           [formControl]="form.get('nrocliente')" maxlength="20" placeholder="Número de cliente" />
           @if (form.get('nrocliente')?.invalid && form.get('nrocliente')?.touched) {
             <small class="p-error">El número de cliente es obligatorio</small>
           }

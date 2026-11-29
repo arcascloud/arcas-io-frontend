@@ -37,7 +37,9 @@
           <tr (click)="seleccionar(banco)"
             [class.row-seleccionada]="bancoSeleccionado()?.bancoId === banco.bancoId"
             style="cursor: pointer">
-            <td class="font-bold">{{ banco.descripcion }}</td>
+            <td class="font-bold" pTooltip="Presione la fila para ver las cuentas del banco"
+            tooltipPosition="bottom"
+            >{{ banco.descripcion }}</td>
             <td class="text-center">
               <p-tag [value]="activoLbl(banco.sn_activo)" [severity]="activoSev(banco.sn_activo)" />
             </td>
@@ -257,7 +259,10 @@
             </ng-template>
             <ng-template pTemplate="body" let-cuenta>
               <tr style="cursor: pointer" (click)="editarCuenta(cuenta)">
-                <td class="font-bold">{{ cuenta.nrocuenta }}</td>
+                <td class="font-bold"
+                pTooltip="Presione la cuenta para ver detalle"
+                tooltipPosition="bottom"
+                >{{ cuenta.nrocuenta }}</td>
                 <td>{{ monedaNombre(cuenta.monedaId) }}</td>
                 <td class="text-center">
                   <p-tag [value]="activoLbl(cuenta.sn_activo)" [severity]="activoSev(cuenta.sn_activo)" styleClass="tag-sm" />

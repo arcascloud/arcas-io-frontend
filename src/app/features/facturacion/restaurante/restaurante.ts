@@ -185,6 +185,14 @@ export class Restaurante implements OnInit {
   /** Config de ISV (tasa, precio con ISV incluido) y sn_imprimefactura (param-fac módulo 3) */
   isv = signal<ConfigISV>({ tasa: 0, incluido: false, snImprimeFactura: false });
 
+  // ── Descuento global (catálogo tposdescuentos, mismo flujo que pos-rapido) ──
+  descuentos = signal<{ label: string; value: number; porcentaje: number }[]>([]);
+  descuentoId = signal<number | null>(null);
+  descuentoPct = computed(
+    () => this.descuentos().find((d) => d.value === this.descuentoId())?.porcentaje ?? 0,
+  );
+  descuentoOrden = computed(() => this.ordenActiva()?.descuento ?? 0);
+
   // ── Cobro (tabla de múltiples pagos, igual que Nueva Factura / Pedidos) ──
   dialogPago = signal(false);
   formasPago = signal<{ label: string; value: number }[]>([]);
@@ -195,6 +203,7 @@ export class Restaurante implements OnInit {
     this.configurarResponsive();
     this.cargarCajas();
     this.srv.cargarISV().subscribe((cfg) => { this.isv.set(cfg); this.cdr.markForCheck(); });
+    this.srv.getDescuentos().subscribe((lista) => { this.descuentos.set(lista); this.cdr.markForCheck(); });
     this.cargarProductos();
     this.cargarOrdenes();
     this.srv.getFormasPago().subscribe((f) => { this.formasPago.set(f); this.cdr.markForCheck(); });
@@ -415,8 +424,45 @@ export class Restaurante implements OnInit {
     this.items.set([]);
     this.mobileTab.set('orden');
     this.srv.getItems(id).subscribe({
-      next: (lista) => this.items.set(lista),
+      next: (lista) => {
+        this.items.set(lista);
+        this.sincronizarDescuento(lista);
+      },
       error: () => this.error('No se pudo cargar la orden'),
+    });
+  }
+
+  /** El selector refleja el descuento ya guardado en la orden que se abre. */
+  private sincronizarDescuento(items: OrdenItem[]): void {
+    const pct = items.find((i) => (i.p_descuento ?? 0) > 0)?.p_descuento ?? 0;
+    this.descuentoId.set(this.descuentos().find((d) => d.porcentaje === pct)?.value ?? null);
+  }
+
+  /**
+   * Descuento global sobre la orden activa (igual que pos-rapido): el catálogo
+   * da el porcentaje y se reparte a TODAS las líneas. Como la cabecera la
+   * recalcula el backend desde el detalle, no hace falta tocar el maestro.
+   */
+  aplicarDescuento(id: number | null): void {
+    this.descuentoId.set(id);
+    const orden = this.ordenActiva();
+    if (!orden || !this.items().length || this.ocupado()) return;
+    const pct = this.descuentoPct();
+    if (this.items().every((i) => (i.p_descuento ?? 0) === pct)) return;
+
+    this.ocupado.set(true);
+    this.srv.aplicarDescuento(this.items(), pct).subscribe({
+      next: () => {
+        this.refrescarActiva();
+        this.msg.add({
+          severity: 'success',
+          summary: pct > 0 ? 'Descuento aplicado' : 'Descuento removido',
+          detail: pct > 0
+            ? `${pct}% en ${this.items().length} línea(s) de la orden #${orden.pospedmaeId}.`
+            : `La orden #${orden.pospedmaeId} volvió a su precio original.`,
+        });
+      },
+      error: (e) => this.fallo(e, 'No se pudo aplicar el descuento'),
     });
   }
 
@@ -519,11 +565,12 @@ export class Restaurante implements OnInit {
 
     this.ocupado.set(true);
     const peticion = existente
-      ? this.srv.cambiarCantidad(existente, nuevaCantidad)
+      ? this.srv.cambiarCantidad(existente, nuevaCantidad, this.descuentoPct())
       : this.srv.agregarItem(
           orden.pospedmaeId,
           { productoId: Number(p.produtoId), codbarra: p.codbarra ?? '', precio: Number(p.precioventa) },
           Math.max(0, ...this.items().map((i) => i.nrofila)) + 1,
+          this.descuentoPct(),
         );
     peticion.subscribe({
       next: () => {
@@ -540,12 +587,12 @@ export class Restaurante implements OnInit {
       this.msg.add({ severity: 'warn', summary: 'Sin existencia', detail: `Solo hay ${p.existencia}.` });
       return;
     }
-    this.mutarItem(this.srv.cambiarCantidad(item, item.cantidad + 1));
+    this.mutarItem(this.srv.cambiarCantidad(item, item.cantidad + 1, this.descuentoPct()));
   }
 
   decrementar(item: OrdenItem) {
     if (item.cantidad <= 1) return this.quitar(item);
-    this.mutarItem(this.srv.cambiarCantidad(item, item.cantidad - 1));
+    this.mutarItem(this.srv.cambiarCantidad(item, item.cantidad - 1, this.descuentoPct()));
   }
 
   quitar(item: OrdenItem) {
@@ -819,6 +866,7 @@ export class Restaurante implements OnInit {
         this.ordenes.update((l) => l.filter((x) => x.pospedmaeId !== orden.pospedmaeId));
         this.ordenActivaId.set(null);
         this.items.set([]);
+        this.descuentoId.set(null);
         this.dialogPago.set(false);
         this.ocupado.set(false);
         this.cargarProductos();
@@ -893,9 +941,10 @@ export class Restaurante implements OnInit {
     return this.mesaSeleccionada() === m.nro ? `${etiqueta} seleccionada` : `${etiqueta} libre`;
   }
 
-  /** Total de la línea: si el precio ya incluye ISV, el bruto es el total; si no, se suma el ISV. */
+  /** Total a cobrar por la línea: bruto − descuento (+ ISV si el precio no lo incluye). */
   totalLinea(item: OrdenItem): number {
-    return this.isv().incluido ? item.subtotal : item.subtotal + item.impuesto;
+    const neto = (item.subtotal ?? 0) - (item.descuento ?? 0);
+    return this.isv().incluido ? neto : neto + (item.impuesto ?? 0);
   }
 
   minutos(o: OrdenRestaurante): number {

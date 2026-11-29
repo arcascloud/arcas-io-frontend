@@ -157,6 +157,28 @@
           />
         </div>
 
+        <!-- Descuento global (catálogo tposdescuentos), mismo control que pos-rapido -->
+        <div class="descuento-fila">
+          <label for="descuento-orden">Descuento</label>
+          <p-select
+            inputId="descuento-orden"
+            size="small"
+            [options]="descuentos()"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Sin descuento"
+            styleClass="w-full"
+            [showClear]="true"
+            [appendTo]="'body'"
+            [ngModel]="descuentoId()"
+            (ngModelChange)="aplicarDescuento($event)"
+            [ngModelOptions]="{ standalone: true }"
+            [disabled]="ocupado()"
+            pTooltip="Se aplica a todas las líneas de la orden activa"
+            tooltipPosition="bottom"
+          />
+        </div>
+
         <!-- Puestos en tabs: Mesas | Kioskos -->
         <p-tabs [value]="puestoTab()" (valueChange)="puestoTab.set($event)" styleClass="puestos-tabs">
           <p-tablist>
@@ -357,6 +379,9 @@
           <footer class="orden-pie">
             <div class="linea"><span>Subtotal</span><span>{{ formatearPrecio(o.subTotal) }}</span></div>
             <div class="linea"><span>ISV</span><span>{{ formatearPrecio(o.impuesto) }}</span></div>
+            @if (descuentoOrden() > 0) {
+              <div class="linea descuento"><span>Descuento</span><span>−{{ formatearPrecio(descuentoOrden()) }}</span></div>
+            }
             <div class="linea total"><span>Total</span><strong>{{ formatearPrecio(o.total) }}</strong></div>
 
             @if (!items().length) {
@@ -397,7 +422,8 @@
   [(visible)]="dialogPago"
   [modal]="true"
   [closable]="!ocupado()"
-  [style]="{ width: '58vw', height: '85vh' }"
+  position="right"
+  [style]="{ width: '45vw', height: '100vh', maxHeight: '100dvh', margin: '0' }"
   [contentStyle]="{ overflow: 'auto' }"
   [draggable]="false"
   [resizable]="false"
@@ -432,7 +458,6 @@
             icon="pi pi-times"
             [rounded]="true"
             severity="danger"
-            variant="text"
             size="small"
             pTooltip="Quitar pago"
             (onClick)="quitarPago(idx)"
@@ -531,6 +556,12 @@
     </div>
 
     <div class="pp-pago-resumen">
+      @if (descuentoOrden() > 0) {
+      <div class="pp-resumen-line">
+        <span class="pp-label">Descuento</span>
+        <span class="pp-value monto pp-desc">−{{ moneda(descuentoOrden()) }}</span>
+      </div>
+      }
       <div class="pp-resumen-line">
         <span class="pp-label">Total Orden</span>
         <span class="pp-value monto">{{ moneda(totalOrden()) }}</span>

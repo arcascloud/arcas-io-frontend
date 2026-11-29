@@ -378,6 +378,25 @@ $topbar-height: 60px;
   }
 }
 
+/* ── Descuento global, justo encima de los tabs de Mesas | Kioskos ── */
+.descuento-fila {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0 0 0.5rem;
+
+  label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--c-text-muted);
+  }
+
+  .p-select {
+    width: 100%; // PrimeNG 21 no aplica width:100% (lección conocida)
+  }
+}
 /* ── Puestos en tabs (Mesas | Kioskos) dentro de la columna ── */
 .puestos-tabs {
   ::ng-deep .p-tablist {
@@ -757,6 +776,9 @@ $topbar-height: 60px;
     font-size: 0.85rem;
     color: var(--c-text-muted);
 
+    &.descuento {
+        color: var(--c-warning);
+      }
     &.total {
       padding-top: 0.25rem;
       font-size: 1.05rem;
@@ -835,7 +857,7 @@ $topbar-height: 60px;
   display: flex;
   flex-direction: column;
   height: 100%;
-  gap: 0.75rem;
+  gap: 0.50rem;
 }
 
 .pago-add-row {
@@ -1006,7 +1028,7 @@ $topbar-height: 60px;
 .pagos-cards-container {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.5rem;
   max-height: 55vh;
   overflow-y: auto;
   padding: 0.25rem;
@@ -1043,6 +1065,9 @@ $topbar-height: 60px;
 
       &.pp-ok { color: var(--c-success, #10b981); }
       &.pp-warn { color: var(--c-warning, #f59e0b); }
+                        &.pp-desc {
+                          color: var(--c-warning, #f59e0b);
+                        }
     }
   }
 }

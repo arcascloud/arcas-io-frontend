@@ -23,6 +23,8 @@ export interface OrdenRestaurante {
   sn_facturado: 'S' | 'N';
   subTotal: number;
   impuesto: number;
+  /** Σ de descuentos por línea (el backend lo recalcula desde el detalle). */
+  descuento: number;
   total: number;
   /**
    * Mesero que tomó la orden: ttipogestores.gestorId (columna ya existente en
@@ -48,8 +50,12 @@ export interface OrdenItem {
   cantidad: number;
   precioventa: number;
   impuesto: number;
-  /** Bruto de la línea: cantidad × precio (igual que pedido-form) */
+  /** Bruto de la línea: cantidad × precio (igual que pedido-form). */
   subtotal: number;
+  /** Monto de descuento de la línea: subtotal × p_descuento / 100. */
+  descuento: number;
+  /** Porcentaje de descuento vigente en la línea (catálogo tposdescuentos). */
+  p_descuento: number;
   nrofila: number;
   /** 'S' = entregado a la mesa; 'N' = pendiente (en cocina) */
   sn_entregado: 'S' | 'N';

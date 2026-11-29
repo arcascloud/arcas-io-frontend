@@ -12,7 +12,7 @@
         @if (!modoFacturacion()) {
         <div class="p-field">
           <label>Nro. cliente <span class="req">*</span></label>
-          <input pInputText [pSize]="'small'" [formControl]="form.get('nrocliente')" maxlength="20" placeholder="Número de cliente" />
+          <input pInputText [pSize]="'small'" readonly [formControl]="form.get('nrocliente')" maxlength="20" placeholder="Número de cliente" />
           @if (form.get('nrocliente')?.invalid && form.get('nrocliente')?.touched) {
             <small class="p-error">El número de cliente es obligatorio</small>
           }
@@ -85,11 +85,11 @@
         </div>
         <div class="p-field">
           <label>Interés (%)</label>
-          <p-inputNumber size="small" [formControl]="form.get('interes')" mode="decimal" [minFractionDigits]="2" [maxFractionDigits]="2" [inputStyle]="{ 'width': '100%' }" />
+          <p-inputNumber size="small" [formControl]="form.get('interes')" [locale]="'es-HN'" mode="decimal" [minFractionDigits]="2" [maxFractionDigits]="2" [inputStyle]="{ 'width': '100%' }" />
         </div>
         <div class="p-field">
           <label>Moratorio (%)</label>
-          <p-inputNumber size="small" [formControl]="form.get('moratorio')" mode="decimal" [minFractionDigits]="2" [maxFractionDigits]="2" [inputStyle]="{ 'width': '100%' }" />
+          <p-inputNumber size="small" [formControl]="form.get('moratorio')" [locale]="'es-HN'" mode="decimal" [minFractionDigits]="2" [maxFractionDigits]="2" [inputStyle]="{ 'width': '100%' }" />
         </div>
         @if (esEdicion()) {
           <div class="p-field">
