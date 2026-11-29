@@ -103,7 +103,15 @@
                 </div>
                 <div class="p-field">
                   <label>Nro. Factura Actual <span class="req">*</span></label>
-                  <p-inputNumber formControlName="nrofactura" [min]="0" size="small" styleClass="w-full" [inputStyle]="{ 'width': '100%' }" />
+                  <p-inputNumber formControlName="nrofactura"
+                    mode="decimal"
+                    [minFractionDigits]="0"
+                    [maxFractionDigits]="0"
+                    [useGrouping]="false"
+                    [min]="0"
+                    size="small"
+                    styleClass="w-full"
+                    [inputStyle]="{ 'width': '100%' }" />
                 </div>
               </div>
             </div>
