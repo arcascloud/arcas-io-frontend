@@ -18,6 +18,12 @@ import { TooltipModule } from 'primeng/tooltip';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { PopoverModule, Popover } from 'primeng/popover';
+import {
+  AutoComplete,
+  AutoCompleteModule,
+  AutoCompleteCompleteEvent,
+  AutoCompleteSelectEvent,
+} from 'primeng/autocomplete';
 import { MessageService, ConfirmationService } from 'primeng/api';
 import { DialogService, DynamicDialogRef } from 'primeng/dynamicdialog';
 import { ApiService } from '../../../core/services/api.service';
@@ -99,6 +105,7 @@ interface PagoPedido {
     IconFieldModule,
     InputIconModule,
     PopoverModule,
+    AutoCompleteModule,
     ConfirmDialogModule,
   ],
   // ConfirmationService local: aisla nuestro p-confirmdialog del global de main-layout
@@ -182,12 +189,23 @@ export class PedidoForm implements OnInit {
   }
 
   qProducto = signal('');
+  /** Sugerencias del autocompletado (solo cuando se busca por descripción) */
+  sugerenciasProducto = signal<any[]>([]);
+  /** Oculta el "No results found" cuando se busca por número/código de barras */
+  mostrarMensajeVacio = computed(
+    () => !this.esConsultaNumerica(String(this.qProducto() ?? '')),
+  );
+  /** Evita el bucle clear() → (onClear) → clear() */
+  private limpiandoAutocomplete = false;
+  /** Código de barras en proceso: evita insertar dos veces (keyup + Enter) */
+  private codigoEnProceso: string | null = null;
   cargando = signal(false);
   guardando = signal(false);
 
   //── Popover de existencia al hacer click en la imagen de la fila ──
   // (patrón Popover#datatable de PrimeNG v21, con "Buy" reemplazado por la existencia)
   @ViewChild('op') op?: Popover;
+  @ViewChild('buscadorProductos') buscadorProductos?: AutoComplete;
   productoSeleccionado = signal<FilaPedido | null>(null);
 
   totales = signal({ subTotal: 0, descuento: 0, impuesto: 0, total: 0 });
@@ -633,33 +651,137 @@ export class PedidoForm implements OnInit {
   // LÍNEAS (tabla)
   // ═════════════════════════════════════════════════════════════════════════
 
-  /** Escaneo de código de barras (≥13 dígitos) o Enter con búsqueda */
-  onBuscarProducto(event: Event) {
+  /** ¿La consulta es solo numérica (lector de código de barras)? */
+  private esConsultaNumerica(texto: string): boolean {
+    return /^[0-9\s-]+$/.test(texto.trim());
+  }
+
+  /**
+   * Búsqueda por código de barras: conserva el comportamiento previo
+   * (se dispara al alcanzar 13 caracteres). Solo aplica a consultas numéricas.
+   */
+  private buscarPorCodigo(texto: string) {
+    const codigo = texto.trim();
+    if (codigo.length < 13) return;
+    // Evita el doble disparo del lector (keyup al llegar a 13 + Enter):
+    // mientras haya una búsqueda en curso no se procesa otra.
+    if (this.codigoEnProceso !== null) return;
+    this.codigoEnProceso = codigo;
+    this.api
+      .get<any>('/inventario/productos/buscar', { q: codigo })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => {
+          const items = Array.isArray(res) ? res : (res?.value ?? []);
+          const producto = items.find((p: any) => (p.codbarra ?? '').trim().startsWith(codigo));
+          this.codigoEnProceso = null;
+          if (producto) {
+            this.agregarProducto(producto);
+            this.limpiarAutocomplete();
+          } else {
+            this.msgs.add({
+              severity: 'warn',
+              summary: 'No encontrado',
+              detail: `No se encontró producto con código ${codigo}`,
+            });
+          }
+        },
+        error: () => {
+          this.codigoEnProceso = null;
+        },
+      });
+  }
+
+  /** Imagen del producto para el desplegable de sugerencias */
+  getImagenProducto(productoId: number | null | undefined): string | null {
+    return productoId != null ? (this.imagenesMap.get(Number(productoId)) ?? null) : null;
+  }
+
+  /**
+   * Autocompletado por descripción: SOLO se activa cuando la consulta contiene
+   * letras. Con números se deja libre para el lector de código de barras.
+   */
+  filtrarProductosAC(event: AutoCompleteCompleteEvent): void {
+    const q = String(event.query ?? '').trim();
+    // Dropdown sin texto: mostrar catálogo para elegir manualmente
+    if (!q) {
+      this.sugerenciasProducto.set(this.productosArray.slice(0, 15));
+      return;
+    }
+    // Con números (lector de código de barras) no se muestran sugerencias
+    if (this.esConsultaNumerica(q)) {
+      this.sugerenciasProducto.set([]);
+      return;
+    }
+    const lq = q.toLowerCase();
+    const local = this.productosArray.filter(
+      (p) =>
+        (p.descripcion ?? '').toLowerCase().includes(lq) ||
+        (p.codbarra ?? '').toLowerCase().includes(lq),
+    );
+    if (local.length > 0) {
+      this.sugerenciasProducto.set(local.slice(0, 15));
+      return;
+    }
+    if (q.length < 3) {
+      this.sugerenciasProducto.set([]);
+      return;
+    }
+    this.api
+      .get<any>('/inventario/productos/buscar', { q })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => {
+          const items = Array.isArray(res) ? res : (res?.value ?? []);
+          this.sugerenciasProducto.set(items.slice(0, 15));
+        },
+        error: () => this.sugerenciasProducto.set([]),
+      });
+  }
+
+  /** Al elegir una sugerencia se agrega la fila directamente */
+  seleccionarSugerencia(event: AutoCompleteSelectEvent): void {
+    const producto = event?.value as any;
+    if (!producto || this.soloLectura()) return;
+    this.agregarProducto(producto);
+    this.limpiarAutocomplete();
+  }
+
+  /** Limpia el input y las sugerencias tras seleccionar (o con el botón ×) */
+  limpiarAutocomplete(): void {
+    if (this.limpiandoAutocomplete) return;
+    this.limpiandoAutocomplete = true;
+    this.qProducto.set('');
+    this.sugerenciasProducto.set([]);
+    setTimeout(() => {
+      this.buscadorProductos?.clear();
+      this.qProducto.set('');
+      this.sugerenciasProducto.set([]);
+      this.buscadorProductos?.inputEL?.nativeElement?.focus?.();
+      this.limpiandoAutocomplete = false;
+    });
+  }
+
+  /**
+   * Escritura en el autocomplete: actualiza la consulta y, si es numérica y
+   * alcanza 13 caracteres, dispara la búsqueda por código de barras.
+   */
+  onAutocompleteKeyUp(event: KeyboardEvent): void {
+    // El Enter lo maneja onAutocompleteKeydown: ignorarlo aquí evita doble disparo
+    if (event.key === 'Enter') return;
     const texto = (event.target as HTMLInputElement).value ?? '';
     this.qProducto.set(texto);
+    if (this.esConsultaNumerica(texto) && texto.length >= 13) {
+      this.buscarPorCodigo(texto);
+    }
+  }
 
-    if (texto.length >= 13) {
-      this.api
-        .get<any>('/inventario/productos/buscar', { q: texto.trim() })
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({
-          next: (res) => {
-            const items = Array.isArray(res) ? res : (res?.value ?? []);
-            const producto = items.find((p: any) =>
-              (p.codbarra ?? '').trim().startsWith(texto.trim()),
-            );
-            if (producto) {
-              this.agregarProducto(producto);
-              this.qProducto.set('');
-            } else {
-              this.msgs.add({
-                severity: 'warn',
-                summary: 'No encontrado',
-                detail: `No se encontró producto con código ${texto}`,
-              });
-            }
-          },
-        });
+  /** Enter con código escaneado completo (sin elegir sugerencia) */
+  onAutocompleteKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Enter') return;
+    const texto = this.qProducto().trim();
+    if (this.esConsultaNumerica(texto) && texto.length >= 13) {
+      this.buscarPorCodigo(texto);
     }
   }
 
@@ -980,6 +1102,8 @@ export class PedidoForm implements OnInit {
     this.filas.set([]);
     this.contadorFila = 0;
     this.qProducto.set('');
+    this.sugerenciasProducto.set([]);
+    this.buscadorProductos?.clear();
     this.dialogPago.set(false);
     this.recalcularTotales();
     this.sucio = false;

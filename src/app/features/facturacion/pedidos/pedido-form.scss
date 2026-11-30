@@ -49,6 +49,72 @@ $columna-b-background: #1d2c38;
   }
 }
 
+// Autocompletado de productos (mismo patrón que nueva-factura / cotizaciones)
+.buscador-autocomplete {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+
+  p-autocomplete {
+    flex: 1 1 auto;
+    min-width: 0;
+
+    ::ng-deep .p-autocomplete,
+    ::ng-deep .p-autocomplete-input {
+      width: 100%;
+    }
+  }
+}
+
+.ac-producto {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.15rem 0;
+  min-width: 0;
+}
+
+.ac-producto-img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.ac-producto-sin-img {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--c-surface-ground);
+  color: slateblue;
+  flex-shrink: 0;
+}
+
+.ac-producto-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ac-producto-desc {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--c-text);
+  white-space: normal;
+}
+
+.ac-producto-meta {
+  font-size: 0.72rem;
+  color: var(--c-text-muted);
+}
+
 .invoice-side {
   display: flex;
   flex-direction: column;

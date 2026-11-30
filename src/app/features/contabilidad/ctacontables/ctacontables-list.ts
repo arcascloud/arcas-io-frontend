@@ -55,6 +55,8 @@ export class CtacontablesListComponent implements OnInit {
   // Dialog
   dialogFormVisible = signal(false);
   cuentaSeleccionada = signal<CtaContable | null>(null);
+  /** Fila resaltada por selección simple (independiente del formulario) */
+  filaSeleccionada = signal<CtaContable | null>(null);
   esEdicion = signal(false);
   /** Se incrementa en cada apertura del drawer para refrescar el formulario */
   apertura = signal(0);
@@ -147,6 +149,12 @@ export class CtacontablesListComponent implements OnInit {
     this.esEdicion.set(true);
     this.apertura.update((v) => v + 1);
     this.dialogFormVisible.set(true);
+  }
+
+  /** Click en la fila: abre el formulario salvo en cuentas protegidas para el rol */
+  onFilaClick(cuenta: CtaContable): void {
+    if (this.bloqueada(cuenta)) return;
+    this.editarCuenta(cuenta);
   }
 
   eliminarCuenta(cuenta: CtaContable): void {

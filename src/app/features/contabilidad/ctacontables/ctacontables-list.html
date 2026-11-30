@@ -96,6 +96,11 @@
       currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords}"
       size="small"
       [globalFilterFields]="['ctacontable', 'descripcion']"
+      selectionMode="single"
+      [dataKey]="'cuentacontablesId'"
+      [selection]="filaSeleccionada()"
+      (onRowSelect)="filaSeleccionada.set($event.data)"
+      (onRowUnselect)="filaSeleccionada.set(null)"
     >
       <ng-template pTemplate="header">
         <tr>
@@ -111,7 +116,12 @@
         </tr>
       </ng-template>
       <ng-template pTemplate="body" let-cuenta>
-        <tr>
+        <tr
+          [style.cursor]="bloqueada(cuenta) ? 'default' : 'pointer'"
+          [pTooltip]="bloqueada(cuenta) ? 'Cuenta protegida: solo lectura para su rol' : 'Haga clic en la fila para editar la cuenta'"
+          tooltipPosition="top"
+          (click)="onFilaClick(cuenta)"
+        >
           <td><strong>{{ cuenta.ctacontable }}</strong></td>
           <td>{{ cuenta.descripcion }}</td>
           <td class="text-center">{{ cuenta.nivel }}</td>
@@ -154,6 +164,7 @@
                 variant="text"
                 [rounded]="true"
                 pTooltip="Nueva Cuenta"
+                (click)="$event.stopPropagation()"
                 (onClick)="nuevaCuenta()"
               />
               <p-button
@@ -163,6 +174,7 @@
                 variant="text"
                 [rounded]="true"
                 pTooltip="Editar"
+                (click)="$event.stopPropagation()"
                 (onClick)="editarCuenta(cuenta)"
               />
               <p-button
@@ -173,6 +185,7 @@
                 [rounded]="true"
                 [disabled]="bloqueada(cuenta)"
                 [pTooltip]="bloqueada(cuenta) ? 'Cuenta protegida: solo Contador, Supervisor o Administrador' : 'Eliminar'"
+                (click)="$event.stopPropagation()"
                 (onClick)="eliminarCuenta(cuenta)"
               />
             </div>

@@ -79,33 +79,62 @@
       <div class="formgrid grid">
         <div class="field col col-12 md:col">
           <div class="nf-busqueda">
-            <p-iconfield styleClass="w-full">
-              <input
-                pInputText
-                type="text"
-                [pSize]="'small'"
-                class="w-full"
-                [value]="qProducto()"
-                (input)="onBuscarProducto($event)"
-                placeholder="Buscar producto o escanear código de barras..."
+            <div class="buscador-autocomplete">
+              <p-autoComplete
+                #buscadorProductos
+                [size]="'small'"
+                [ngModel]="qProducto()"
+                (ngModelChange)="qProducto.set($event)"
+                [ngModelOptions]="{ standalone: true }"
+                [suggestions]="sugerenciasProducto()"
+                (completeMethod)="filtrarProductosAC($event)"
+                optionLabel="descripcion"
+                placeholder="Buscar por descripción o escanear código de barras..."
+                styleClass="w-full"
+                [inputStyle]="{ width: '100%' }"
+                [dropdown]="true"
+                [forceSelection]="false"
+                [showClear]="true"
+                [showEmptyMessage]="mostrarMensajeVacio()"
+                [appendTo]="'body'"
+                [panelStyle]="{ minWidth: '26rem', width: 'max-content' }"
                 [disabled]="soloLectura()"
+                (onSelect)="seleccionarSugerencia($event)"
+                (onClear)="limpiarAutocomplete()"
+                (onKeyUp)="onAutocompleteKeyUp($event)"
+                (onInputKeydown)="onAutocompleteKeydown($event)"
+              >
+                <ng-template let-producto pTemplate="item">
+                  <div class="ac-producto">
+                    @if (getImagenProducto(producto.produtoId ?? producto.productoId); as img) {
+                      <img [src]="img" [alt]="producto.descripcion" class="ac-producto-img" />
+                    } @else {
+                      <i class="pi pi-images ac-producto-sin-img"></i>
+                    }
+                    <div class="ac-producto-info">
+                      <span class="ac-producto-desc">{{ producto.descripcion }}</span>
+                      <span class="ac-producto-meta">
+                        Cód: {{ producto.codbarra || 'N/A' }} | Precio:
+                        {{ moneda(producto.precioventa) }}
+                      </span>
+                    </div>
+                  </div>
+                </ng-template>
+              </p-autoComplete>
+              <p-button
+                id="btnbuscar"
+                [size]="'small'"
+                icon="pi pi-search"
+                pTooltip="ALT + 1 Buscar producto"
+                showDelay="1000"
+                hideDelay="300"
+                severity="info"
+                [rounded]="true"
+                variant="text"
+                [disabled]="soloLectura()"
+                (onClick)="showHelperProductos()"
               />
-              <p-inputicon class="ml-10">
-                <p-button
-                  id="btnbuscar"
-                  [size]="'small'"
-                  icon="pi pi-search"
-                  pTooltip="ALT + 1 Buscar producto"
-                  showDelay="1000"
-                  hideDelay="300"
-                  severity="info"
-                  [rounded]="true"
-                  variant="text"
-                  [disabled]="soloLectura()"
-                  (onClick)="showHelperProductos()"
-                />
-              </p-inputicon>
-            </p-iconfield>
+            </div>
           </div>
         </div>
       </div>
