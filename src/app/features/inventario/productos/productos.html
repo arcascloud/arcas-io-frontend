@@ -58,7 +58,10 @@
     </ng-template>
 
     <ng-template pTemplate="body" let-p>
-      <tr (click)="editar(p.produtoId)" style="cursor: pointer">
+      <tr (click)="editar(p.produtoId)"
+              pTooltip="Presione la fila para ver el detalle del producto"
+              tooltipPosition="bottom"
+        style="cursor: pointer">
         <td class="font-bold">{{ p.codbarra || '-' }}</td>
         <td>{{ p.descripcion }}</td>
         <td class="text-center">

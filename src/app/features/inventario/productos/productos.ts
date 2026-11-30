@@ -6,6 +6,7 @@ import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
+import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
 import { ApiService } from '../../../core/services/api.service';
 
@@ -19,6 +20,7 @@ import { ApiService } from '../../../core/services/api.service';
     ButtonModule,
     InputTextModule,
     TagModule,
+    TooltipModule,
   ],
   templateUrl: './productos.html',
   styleUrl: './productos.scss',

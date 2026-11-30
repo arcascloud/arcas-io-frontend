@@ -73,8 +73,7 @@
         (click)="editar(item[config().idKey])"
       >
         @for (col of config().campos; track col.key) {
-          <td  pTooltip="Presione la fila para ver detalle"
-              tooltipPosition="bottom">{{ item[col.key] || '-' }}</td>
+          <td>{{ item[col.key] || '-' }}</td>
         }
         @if (!config().sinEstado) {
           <td class="text-center">
