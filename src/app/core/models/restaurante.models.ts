@@ -81,6 +81,8 @@ export interface MesaVista {
 export interface ConfigISV {
   /** 0.15 = 15% */
   tasa: number;
+  /** Catálogo impuestoId → tasa (cada producto usa la suya) */
+  tasas?: Record<string, number>;
   /** true = el precio de venta ya incluye ISV */
   incluido: boolean;
   /**

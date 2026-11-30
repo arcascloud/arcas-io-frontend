@@ -77,7 +77,7 @@
                 <span class="pp-value monto">{{ formatearMoneda(state.totales().bruto) }}</span>
               </div>
               <div class="pp-total-linea">
-                <span class="pp-label">Impuesto ({{ tasaPct() }}%)</span>
+                <span class="pp-label">Impuesto@if (state.etiquetaTasas(); as tasas) { ({{ tasas }}) }</span>
                 <span class="pp-value monto">{{ formatearMoneda(state.totales().impuesto) }}</span>
               </div>
               <div class="pp-total-linea">

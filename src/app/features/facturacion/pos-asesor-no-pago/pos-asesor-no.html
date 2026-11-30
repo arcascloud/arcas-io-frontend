@@ -176,7 +176,7 @@
         <span class="pf-value monto">{{ formatearMoneda(state.totales().bruto) }}</span>
       </div>
       <div class="pf-item">
-        <span class="pf-label">Impuesto ({{ tasaPct() }}%)</span>
+        <span class="pf-label">Impuesto@if (state.etiquetaTasas(); as tasas) { ({{ tasas }}) }</span>
         <span class="pf-value monto">{{ formatearMoneda(state.totales().impuesto) }}</span>
       </div>
       <div class="pf-item">
@@ -247,7 +247,7 @@
               <span>{{ formatearMoneda(state.totales().bruto) }}</span>
             </div>
             <div class="summary-line">
-              <span>Impuesto ({{ tasaPct() }}%)</span>
+              <span>Impuesto@if (state.etiquetaTasas(); as tasas) { ({{ tasas }}) }</span>
               <span>{{ formatearMoneda(state.totales().impuesto) }}</span>
             </div>
             <div class="summary-line">
@@ -352,7 +352,7 @@
 
       <div class="resumen-emision">
         <div><span>Subtotal</span><strong>{{ formatearMoneda(state.totales().bruto) }}</strong></div>
-        <div><span>Impuesto ({{ tasaPct() }}%)</span><strong>{{ formatearMoneda(state.totales().impuesto) }}</strong></div>
+        <div><span>Impuesto@if (state.etiquetaTasas(); as tasas) { ({{ tasas }}) }</span><strong>{{ formatearMoneda(state.totales().impuesto) }}</strong></div>
         <div><span>Descuento</span><strong>{{ formatearMoneda(state.totales().descuento) }}</strong></div>
         <div class="resumen-total"><span>Total</span><strong>{{ formatearMoneda(state.totales().total) }}</strong></div>
       </div>

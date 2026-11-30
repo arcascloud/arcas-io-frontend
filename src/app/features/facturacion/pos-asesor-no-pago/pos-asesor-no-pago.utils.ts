@@ -37,6 +37,22 @@ export function estadoStock(existencia: number, stockMinimo = 0): EstadoStock {
 }
 
 /**
+ * Tasa de ISV de una línea: la del impuesto ASIGNADO AL PRODUCTO
+ * (tproducto.impuestoId → ttipoimpuestos.porcentaje). Si el producto no
+ * trae impuestoId o el id no está en el catálogo, usa la tasa global.
+ */
+export function resolverTasa(
+  params: ParametrosImpuesto | null | undefined,
+  impuestoId?: number | null,
+): number {
+  if (impuestoId != null) {
+    const t = params?.tasas?.[String(impuestoId)];
+    if (typeof t === 'number' && Number.isFinite(t) && t >= 0) return t;
+  }
+  return params?.tasa ?? TASA_ISV_DEFECTO;
+}
+
+/**
  * Calcula ISV, ISV exento y subtotal de una línea.
  *
  * `precioIncluyeImpuesto` refleja el parámetro sn_impuestoincluido: cuando el
@@ -45,6 +61,9 @@ export function estadoStock(existencia: number, stockMinimo = 0): EstadoStock {
  *
  * `exenta` (sn_excenta = 'S') anula el ISV cobrado y lo registra en
  * `impuestoExcento` (el importe de la constancia).
+ *
+ * La tasa NO es global: sale del `impuestoId` del producto de la línea
+ * (ver `resolverTasa`).
  */
 export function calcularLinea(
   cantidad: number,
@@ -52,24 +71,31 @@ export function calcularLinea(
   descuentoPct: number,
   params: ParametrosImpuesto,
   exenta = false,
+  impuestoId?: number | null,
 ): { impuesto: number; impuestoExcento: number; subTotal: number } {
+  const tasa = resolverTasa(params, impuestoId);
   const bruto = redondear(cantidad * precio);
-  const base = redondear(bruto * (1 - descuentoPct / 100));
+  const baseBruta = redondear(bruto * (1 - descuentoPct / 100));
 
   if (params.precioIncluyeImpuesto) {
-    const desglose = redondear((base * params.tasa) / (1 + params.tasa));
+    // El precio ya trae ISV: base = precio/(1+tasa), el descuento se aplica
+    // a ESA base y el ISV se recalcula sobre la base descontada.
+    const base = tasa > 0 ? redondear(bruto / (1 + tasa)) : bruto;
+    const descMonto = redondear(base * (descuentoPct / 100));
+    const baseDesc = redondear(base - descMonto);
+    const isv = redondear(baseDesc * tasa);
     return {
-      impuesto: exenta ? 0 : desglose,
-      impuestoExcento: exenta ? desglose : 0,
-      subTotal: base,
+      impuesto: exenta ? 0 : isv,
+      impuestoExcento: exenta ? isv : 0,
+      subTotal: redondear(baseDesc + isv),
     };
   }
 
-  const isv = redondear(base * params.tasa);
+  const isv = redondear(baseBruta * tasa);
   return {
     impuesto: exenta ? 0 : isv,
     impuestoExcento: exenta ? isv : 0,
-    subTotal: redondear(base + (exenta ? 0 : isv)),
+    subTotal: redondear(baseBruta + (exenta ? 0 : isv)),
   };
 }
 
@@ -83,9 +109,9 @@ export function calcularLinea(
  */
 export function calcularTotales(filas: LineaPos[], params?: ParametrosImpuesto): TotalesPos {
   const incluido = params?.precioIncluyeImpuesto === true;
-  const factor = incluido && params && params.tasa > 0 ? 1 + params.tasa : 1;
 
   let bruto = 0;
+  let base = 0;
   let descuento = 0;
   let impuesto = 0;
   let importeExcento = 0;
@@ -93,26 +119,35 @@ export function calcularTotales(filas: LineaPos[], params?: ParametrosImpuesto):
   let items = 0;
 
   for (const fila of filas) {
-    const brutoFila = redondear(fila.cantidad * fila.precio);
-    const descuentoFila = redondear(brutoFila * (fila.descuentoPct / 100));
-    if (!incluido) bruto += brutoFila;
-    descuento += incluido ? redondear(descuentoFila / factor) : descuentoFila;
-    impuesto += fila.impuesto;
+    const b = fila.cantidad * fila.precio;
+    if (incluido) {
+      const tasaFila = resolverTasa(params, fila.impuestoId);
+      const baseLinea = tasaFila > 0 ? b / (1 + tasaFila) : b;
+      const descLinea = baseLinea * (fila.descuentoPct / 100);
+      base += baseLinea;
+      descuento += descLinea;
+      const exenta = (fila.impuestoExcento ?? 0) > 0 && (fila.impuesto ?? 0) === 0;
+      if (!exenta) impuesto += (baseLinea - descLinea) * tasaFila;
+    } else {
+      const brutoFila = redondear(b);
+      bruto += brutoFila;
+      descuento += redondear(brutoFila * (fila.descuentoPct / 100));
+      impuesto += fila.impuesto;
+    }
     importeExcento += fila.impuestoExcento ?? 0;
     total += fila.subTotal;
     items += fila.cantidad;
   }
 
-  const totalR = redondear(total);
+  const subTotalR = redondear(incluido ? base - descuento : bruto);
   const impuestoR = redondear(impuesto);
   const descuentoR = redondear(descuento);
 
   return {
-    // Forzar la identidad evita diferencias de 0.01 por redondeo por línea.
-    bruto: incluido ? redondear(totalR - impuestoR + descuentoR) : redondear(bruto),
+    bruto: subTotalR,
     descuento: descuentoR,
     impuesto: impuestoR,
-    total: totalR,
+    total: incluido ? redondear(subTotalR + impuestoR) : redondear(total),
     items,
     importeExcento: redondear(importeExcento),
   };

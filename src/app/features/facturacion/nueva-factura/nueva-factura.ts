@@ -53,6 +53,8 @@ interface FilaDet {
   precioventa: number;
   descuento: number;
   impuesto: number;
+  /** Impuesto del producto (tproducto.impuestoId) — define su tasa de ISV */
+  impuestoId?: number | null;
   impuestoExcento?: number;
   subTotal: number;
 }
@@ -168,6 +170,8 @@ export class NuevaFactura implements OnInit {
   private tasaImpuesto = 0.15;
   private impuestoIncluido = false;
   private impuestos: any[] = [];
+  /** Catálogo impuestoId → tasa (cada línea usa la de su producto) */
+  private tasasImpuestos = new Map<number, number>();
   private impuestoId: number | null = null;
 
   private existenciasMap = new Map<number, number>();
@@ -339,6 +343,14 @@ export class NuevaFactura implements OnInit {
   }
 
   private aplicarTasa() {
+    // Catálogo completo impuestoId → tasa: la tasa de cada línea sale del
+    // impuesto asignado a su producto, no de una tasa única para la factura.
+    this.tasasImpuestos.clear();
+    for (const i of this.impuestos) {
+      if (i?.sn_activo === 'S' && i.impuestoId != null && i.porcentaje != null) {
+        this.tasasImpuestos.set(Number(i.impuestoId), Number(i.porcentaje) / 100);
+      }
+    }
     if (!this.impuestos.length) return;
     const porId = this.impuestos.find(
       (i) => i.impuestoId === this.impuestoId && i.sn_activo === 'S',
@@ -356,6 +368,15 @@ export class NuevaFactura implements OnInit {
         this.recalcularFila(r);
       }
     }
+  }
+
+  /** Tasa ISV de la línea: la del impuesto del producto, con respaldo global */
+  private tasaDeLinea(row: FilaDet): number {
+    if (row.impuestoId != null) {
+      const t = this.tasasImpuestos.get(row.impuestoId);
+      if (typeof t === 'number' && Number.isFinite(t) && t >= 0) return t;
+    }
+    return this.tasaImpuesto;
   }
 
   private cargarFactorCambio() {
@@ -844,6 +865,7 @@ export class NuevaFactura implements OnInit {
       precioventa: Number(p.precioventa) || 0,
       descuento,
       impuesto: 0,
+      impuestoId: p.impuestoId ?? null,
       subTotal: 0,
     };
 
@@ -907,6 +929,7 @@ export class NuevaFactura implements OnInit {
       precioventa: Number(p.precioventa) || 0,
       descuento,
       impuesto: 0,
+      impuestoId: p.impuestoId ?? null,
       subTotal: 0,
     };
 
@@ -1020,17 +1043,22 @@ export class NuevaFactura implements OnInit {
     const exenta = this.form.get('sn_excenta')?.value === 'S';
     const bruto = cantidad * (row.precioventa ?? 0);
     const brutoDesc = bruto * (1 - descuento / 100);
+    const tasa = this.tasaDeLinea(row);
 
     if (this.impuestoIncluido) {
-      const subConImp = bruto * (1 + this.tasaImpuesto) * (1 - descuento / 100);
-      // ISV que se dejó de cobrar (15%) — se guarda en importe_excento cuando la venta es exenta
-      const isvCalculado =
-        Math.round(((subConImp * this.tasaImpuesto) / (1 + this.tasaImpuesto)) * 100) / 100;
+      // Orden correcto: base = precio/(1+tasa) → descuento sobre ESA base →
+      // ISV recalculado sobre la base ya descontada. Ej. 35/1.18 = 29.66;
+      // con 5%: desc 1.48, base 28.18, ISV 5.07, total 33.25.
+      const brutoR = Math.round(bruto * 100) / 100;
+      const base = Math.round((tasa > 0 ? brutoR / (1 + tasa) : brutoR) * 100) / 100;
+      const descMonto = Math.round(base * (descuento / 100) * 100) / 100;
+      const baseDesc = Math.round((base - descMonto) * 100) / 100;
+      const isvCalculado = Math.round(baseDesc * tasa * 100) / 100;
       row.impuesto = exenta ? 0 : isvCalculado;
       row.impuestoExcento = exenta ? isvCalculado : 0;
-      row.subTotal = Math.round(subConImp * 100) / 100;
+      row.subTotal = Math.round((baseDesc + isvCalculado) * 100) / 100;
     } else {
-      const isvCalculado = Math.round(brutoDesc * this.tasaImpuesto * 100) / 100;
+      const isvCalculado = Math.round(brutoDesc * tasa * 100) / 100;
       row.impuesto = exenta ? 0 : isvCalculado;
       row.impuestoExcento = exenta ? isvCalculado : 0;
       row.subTotal = Math.round((brutoDesc + row.impuesto) * 100) / 100;
@@ -1084,21 +1112,42 @@ export class NuevaFactura implements OnInit {
 
   recalcularTotales() {
     let bruto = 0;
+    let base = 0;
     let descuento = 0;
     let impuesto = 0;
     let impuestoExcento = 0;
     for (const r of this.filas()) {
-      bruto += (r.cantidad ?? 0) * (r.precioventa ?? 0);
-      descuento += (r.cantidad ?? 0) * (r.precioventa ?? 0) * ((r.descuento ?? 0) / 100);
-      impuesto += r.impuesto ?? 0;
-      impuestoExcento += r.impuestoExcento ?? 0;
+      const b = (r.cantidad ?? 0) * (r.precioventa ?? 0);
+      bruto += b;
+      if (this.impuestoIncluido) {
+        // Descuento sobre la BASE SIN IVA (136.99 × 5% = 6.85), no sobre el
+        // precio con impuesto (160 × 5% = 8.00).
+        const tasa = this.tasaDeLinea(r);
+        const baseLinea = tasa > 0 ? b / (1 + tasa) : b;
+        const descLinea = baseLinea * ((r.descuento ?? 0) / 100);
+        base += baseLinea;
+        descuento += descLinea;
+        const exenta = (r.impuestoExcento ?? 0) > 0 && (r.impuesto ?? 0) === 0;
+        if (!exenta) impuesto += (baseLinea - descLinea) * tasa;
+        impuestoExcento += r.impuestoExcento ?? 0;
+      } else {
+        base += b;
+        descuento += b * ((r.descuento ?? 0) / 100);
+        impuesto += r.impuesto ?? 0;
+        impuestoExcento += r.impuestoExcento ?? 0;
+      }
     }
-    const total = bruto - descuento + impuesto;
+    // MISMA regla que pos-rapido: "Subtotal venta" = base YA descontada
+    // (136.99 − 6.85 = 130.14) y Gran Total = Subtotal + Impuesto (152.00).
+    const subTotal = this.impuestoIncluido ? base - descuento : bruto;
+    const total = this.impuestoIncluido
+      ? subTotal + impuesto
+      : subTotal - descuento + impuesto;
     const efectivo = this.form?.get('efectivo_recibido')?.value ?? 0;
-    // Importe exento: ISV 15% que se dejó de cobrar — se llena automáticamente (campo no editable)
+    // Importe excento: ISV que se dejó de cobrar — se llena automáticamente (campo no editable)
     this.form?.get('importe_excento')?.setValue(Math.round(impuestoExcento * 100) / 100);
     this.totales.set({
-      subTotal: Math.round(bruto * 100) / 100,
+      subTotal: Math.round(subTotal * 100) / 100,
       descuento: Math.round(descuento * 100) / 100,
       impuesto: Math.round(impuesto * 100) / 100,
       total: Math.round(total * 100) / 100,

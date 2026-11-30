@@ -115,8 +115,13 @@ export class PedidosVirtual implements OnInit {
   tasaImpuesto = 0;
   /** Tasa de ISV como porcentaje para mostrar en UI (ej. 15) */
   tasaImpuestoPct = 0;
+  /** sn_impuestoincluido del param-fac: el precio ya trae ISV */
+  private impuestoIncluido = false;
   private impuestos: any[] = [];
   private impuestoId: number | null = null;
+  /** Catálogo impuestoId → tasa y productoId → impuestoId */
+  private tasasImpuestos = new Map<number, number>();
+  private impuestosPorProducto = new Map<number, number>();
 
   categorias = computed(() => {
     // Derivación explícita: categoría -> {descripción, giro}.
@@ -260,6 +265,7 @@ export class PedidosVirtual implements OnInit {
     this.cargarTarjetasCredito();
     this.cargarImpuestosISV();
     this.cargarParamFacISV();
+    this.cargarImpuestosPorProducto();
 
     const id = this.route.snapshot.paramMap.get('id');
     if (id && id !== 'nuevo') {
@@ -429,14 +435,21 @@ export class PedidosVirtual implements OnInit {
       .subscribe({
         next: (p) => {
           this.impuestoId = Number(p?.impuestoId) || null;
+          this.impuestoIncluido = p?.sn_impuestoincluido === 'S';
           this.aplicarTasa();
         },
         error: () => {},
       });
   }
 
-  /** Resuelve la tasa: por impuestoId del param-fac, o fallback al primer impuesto activo del módulo 3 (igual que nueva-factura) */
+  /** Catálogo completo impuestoId → tasa: cada línea usa la de su producto */
   private aplicarTasa() {
+    this.tasasImpuestos.clear();
+    for (const i of this.impuestos) {
+      if (i?.sn_activo === 'S' && i.impuestoId != null && i.porcentaje != null) {
+        this.tasasImpuestos.set(Number(i.impuestoId), Number(i.porcentaje) / 100);
+      }
+    }
     if (!this.impuestos.length) return;
     const porId = this.impuestos.find(
       (i) => i.impuestoId === this.impuestoId && i.sn_activo === 'S',
@@ -449,10 +462,40 @@ export class PedidosVirtual implements OnInit {
     }
   }
 
-  /** ISV de una línea — round(bruto × tasa, 2); pedidos no manejan descuento ni exenta */
-  private calcularImpuesto(bruto: number): number {
-    if (this.tasaImpuesto <= 0) return 0;
-    return Math.round(bruto * this.tasaImpuesto * 100) / 100;
+  /** El endpoint de tienda no trae impuestoId: se completa desde /inventario/productos */
+  private cargarImpuestosPorProducto() {
+    this.api
+      .get<any[]>('/inventario/productos')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (items) => {
+          this.impuestosPorProducto.clear();
+          for (const p of items ?? []) {
+            const id = Number(p.produtoId ?? p.productoId);
+            if (id && p.impuestoId != null) this.impuestosPorProducto.set(id, Number(p.impuestoId));
+          }
+        },
+      });
+  }
+
+  /** Base e ISV de una línea con la tasa del producto (ISV incluido en el precio). */
+  private calcularLineaPedido(
+    bruto: number,
+    productoId?: number | null,
+  ): { subtotal: number; impuesto: number } {
+    const R = (n: number) => Math.round(n * 100) / 100;
+    let tasa = this.tasaImpuesto;
+    if (productoId != null) {
+      const impId = this.impuestosPorProducto.get(Number(productoId));
+      if (impId != null) {
+        const t = this.tasasImpuestos.get(impId);
+        if (typeof t === 'number' && Number.isFinite(t) && t >= 0) tasa = t;
+      }
+    }
+    const total = R(bruto);
+    const subtotal = this.impuestoIncluido && tasa > 0 ? R(total / (1 + tasa)) : total;
+    const impuesto = R(subtotal * tasa);
+    return { subtotal, impuesto };
   }
 
   /** Producto solicitado bajo demanda: no exige existencia para agregarlo/venderlo */
@@ -487,7 +530,7 @@ export class PedidosVirtual implements OnInit {
     this.cargandoPedido.set(true);
     const nrofila = this.pedidoItems().length + 1;
     const precio = Number(producto.precioventa);
-    const subtotal = precio * nuevaCant;
+    const { subtotal, impuesto } = this.calcularLineaPedido(precio * nuevaCant, Number(producto.produtoId));
 
     const payload = {
       pospedmaeId: this.pedidoId()!,
@@ -497,7 +540,7 @@ export class PedidosVirtual implements OnInit {
       precioventa: precio,
       subtotal,
       descuento: 0,
-      impuesto: this.calcularImpuesto(subtotal),
+      impuesto,
       nrofila,
     };
 
@@ -594,7 +637,7 @@ export class PedidosVirtual implements OnInit {
     }
     const precio = Number(item.precioventa);
     const nuevaCant = Number(item.cantidad) + 1;
-    const subtotal = precio * nuevaCant;
+    const { subtotal, impuesto } = this.calcularLineaPedido(precio * nuevaCant, Number(item.productoId));
     this.pedidosService
       .eliminarItem(item.pospeddetId)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -608,7 +651,7 @@ export class PedidosVirtual implements OnInit {
             precioventa: precio,
             subtotal,
             descuento: 0,
-            impuesto: this.calcularImpuesto(subtotal),
+            impuesto,
             nrofila: item.nrofila,
           })
           .pipe(takeUntilDestroyed(this.destroyRef))
@@ -630,7 +673,7 @@ export class PedidosVirtual implements OnInit {
     }
     const precio = Number(item.precioventa);
     const nuevaCant = Number(item.cantidad) - 1;
-    const subtotal = precio * nuevaCant;
+    const { subtotal, impuesto } = this.calcularLineaPedido(precio * nuevaCant, Number(item.productoId));
     this.pedidosService
       .eliminarItem(item.pospeddetId)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -644,7 +687,7 @@ export class PedidosVirtual implements OnInit {
             precioventa: precio,
             subtotal,
             descuento: 0,
-            impuesto: this.calcularImpuesto(subtotal),
+            impuesto,
             nrofila: item.nrofila,
           })
           .pipe(takeUntilDestroyed(this.destroyRef))

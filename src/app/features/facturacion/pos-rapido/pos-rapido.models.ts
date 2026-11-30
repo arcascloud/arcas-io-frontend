@@ -32,6 +32,8 @@ export interface TarjetaProducto {
   estado: EstadoStock;
   /** 'S' = solicitado bajo demanda: no exige existencia para vender */
   sn_solicitado_bajo_demanda?: 'S' | 'N';
+  /** Impuesto del producto (tproducto.impuestoId → ttipoimpuestos) */
+  impuestoId: number | null;
 }
 
 /** Línea del carrito / ticket */
@@ -58,6 +60,8 @@ export interface LineaPos {
   estado: EstadoStock;
   /** 'S' = solicitado bajo demanda: no exige existencia para vender */
   sn_solicitado_bajo_demanda?: 'S' | 'N';
+  /** Impuesto del producto de la línea — la tasa del ISV sale de aquí */
+  impuestoId: number | null;
 }
 
 /** Totales del ticket */
@@ -90,6 +94,9 @@ export interface AvisoPos {
 
 /** Parámetros de cálculo de ISV que llegan de /parametros */
 export interface ParametrosImpuesto {
+  /** Tasa global de respaldo (cuando el producto no trae impuestoId) */
   tasa: number;
   precioIncluyeImpuesto: boolean;
+  /** Catálogo activo: impuestoId → tasa decimal (ej: "1" → 0.15, "3" → 0) */
+  tasas?: Record<string, number>;
 }

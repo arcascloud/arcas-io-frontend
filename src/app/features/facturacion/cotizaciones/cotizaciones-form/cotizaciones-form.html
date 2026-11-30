@@ -48,16 +48,41 @@
           <p-toolbar class="mb-3 nf-toolbar">
             <ng-template #start>
               <div class="buscador-fila">
-                <p-iconfield styleClass="w-full">
-                  <input pInputText type="text" [pSize]="'small'" [value]="qProducto()"
-                    (input)="onBuscarProducto($event)" fluid
-                    placeholder="Buscar producto o escanear código de barras..." />
-                  <p-inputicon class="ml-10">
-                    <p-button [size]="'small'" icon="pi pi-search" pTooltip="Buscar producto" showDelay="1000"
-                      hideDelay="300" severity="info" [rounded]="true" variant="text"
-                      (onClick)="showHelperProductos()" />
-                  </p-inputicon>
-                </p-iconfield>
+                <div class="buscador-autocomplete">
+                  <p-autoComplete
+                    #buscadorProductos
+                    [ngModel]="qProducto()"
+                    (ngModelChange)="qProducto.set($event)"
+                    [suggestions]="sugerenciasProducto()"
+                    (completeMethod)="filtrarProductosAC($event)"
+                    optionLabel="descripcion"
+                    placeholder="Buscar producto o escanear código de barras..."
+                    styleClass="w-full"
+                    [inputStyle]="{ width: '100%' }"
+                    [dropdown]="true"
+                    [forceSelection]="false"
+                    [showClear]="true"
+                    [appendTo]="'body'"
+                    [panelStyle]="{ minWidth: '26rem', width: 'max-content' }"
+                    (onSelect)="seleccionarSugerencia($event)"
+                    (onClear)="limpiarAutocomplete()"
+                    (onInputKeydown)="onAutocompleteKeydown($event)"
+                  >
+                    <ng-template let-producto pTemplate="item">
+                      <div class="flex align-items-center gap-3 py-1">
+                        <div class="flex flex-column">
+                          <span class="font-bold text-sm">{{ producto.descripcion }}</span>
+                          <span class="text-xs">
+                            Cód: {{ producto.codbarra || 'N/A' }} | Precio: {{ moneda(producto.precioventa) }}
+                          </span>
+                        </div>
+                      </div>
+                    </ng-template>
+                  </p-autoComplete>
+                  <p-button [size]="'small'" icon="pi pi-search" pTooltip="Ver catálogo completo" showDelay="1000"
+                    hideDelay="300" severity="info" [rounded]="true" variant="text"
+                    (onClick)="showHelperProductos()" />
+                </div>
                 <!-- A la par del buscador: descuento de la cotización -->
                 <div class="campo campo-descuento">
                   <label>Descuento</label>
@@ -78,8 +103,8 @@
                 <th class="col-quitar"></th>
                 <th class="col-img"></th>
                 <th>Producto</th>
+                <th class="col-estado">Existencia</th>
                 <th class="col-precio">Precio</th>
-                <th class="col-estado">Estado</th>
                 <th class="col-cantidad">Cantidad</th>
                 <th class="col-subtotal">Subtotal</th>
               </tr>
@@ -88,8 +113,8 @@
               <tr>
                 <td>
                   <p-button type="button"
-                   icon="pi pi-times" severity="danger" 
-                   rounded=[true] 
+                   icon="pi pi-times" severity="danger"
+                   rounded=[true]
                    [size]="'small'" (onClick)="quitarFila(idx)" />
                 </td>
                 <td class="celda-img">
@@ -107,12 +132,15 @@
                     <span class="desc-linea">{{ row.descripcion || row.codbarra }}</span>
                   </div>
                 </td>
-                <td>
-                  <p-inputnumber [size]="'small'" [(ngModel)]="row.precio" [ngModelOptions]="{ standalone: true }" (ngModelChange)="recalcularFila(row)" [min]="0" mode="currency" currency="HNL" [locale]="'es-HN'" [minFractionDigits]="2" [maxFractionDigits]="2" [useGrouping]="true" [inputStyle]="{ 'width': '100%' }" />
-                </td>
+
                 <td>
                   <p-tag [value]="row.estado" [severity]="getSeverity(row.estado)" styleClass="tag-sm" />
                 </td>
+
+                <td>
+                  <p-inputnumber [size]="'small'" [(ngModel)]="row.precio" [ngModelOptions]="{ standalone: true }" (ngModelChange)="recalcularFila(row)" [min]="0" mode="currency" currency="HNL" [locale]="'es-HN'" [minFractionDigits]="2" [maxFractionDigits]="2" [useGrouping]="true" [inputStyle]="{ 'width': '100%' }" />
+                </td>
+
                 <td>
                   <p-inputnumber [size]="'small'" [(ngModel)]="row.cantidad" [ngModelOptions]="{ standalone: true }" (ngModelChange)="recalcularFila(row)" [min]="0" [maxFractionDigits]="2" [inputStyle]="{ 'width': '100%' }" />
                 </td>

@@ -72,6 +72,24 @@
     min-width: 0;
   }
 
+  .buscador-autocomplete {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: flex-end;
+    gap: 0.25rem;
+    min-width: 0;
+
+    p-autocomplete {
+      flex: 1 1 auto;
+      min-width: 0;
+
+      ::ng-deep .p-autocomplete,
+      ::ng-deep .p-autocomplete-input {
+        width: 100%;
+      }
+    }
+  }
+
   .campo-descuento {
     flex: 0 0 16rem;
     width: 16rem;

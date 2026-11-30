@@ -29,6 +29,8 @@ export const VENTA_LIBRE = 'Venta Libre';
 export class RestauranteService {
   private api = inject(ApiService);
   private isv$: Observable<ConfigISV> | null = null;
+  /** productoId → impuestoId (el endpoint de pedidos no trae el impuesto) */
+  private impuestosPorProducto = new Map<number, number>();
 
   private round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -38,16 +40,29 @@ export class RestauranteService {
       this.isv$ = forkJoin({
         impuestos: this.api.get<any[]>('/parametros/impuestos').pipe(catchError(() => of([] as any[]))),
         param: this.api.get<any>('/parametros/parametros/objeto?moduloId=3').pipe(catchError(() => of(null))),
+        productos: this.api.get<any[]>('/inventario/productos').pipe(catchError(() => of([] as any[]))),
       }).pipe(
-        map(({ impuestos, param }) => {
+        map(({ impuestos, param, productos }) => {
           const lista = impuestos ?? [];
           const impuestoId = Number(param?.impuestoId) || null;
           const activo =
             lista.find((i) => i.impuestoId === impuestoId && i.sn_activo === 'S') ??
             lista.find((i) => Number(i.moduloId) === 3 && i.sn_activo === 'S');
           const pct = Number(activo?.porcentaje) || 0;
+          const tasas: Record<string, number> = {};
+          for (const i of lista) {
+            if (i?.sn_activo === 'S' && i.impuestoId != null && i.porcentaje != null) {
+              tasas[String(i.impuestoId)] = Number(i.porcentaje) / 100;
+            }
+          }
+          this.impuestosPorProducto.clear();
+          for (const p of productos ?? []) {
+            const id = Number(p.produtoId ?? p.productoId);
+            if (id && p.impuestoId != null) this.impuestosPorProducto.set(id, Number(p.impuestoId));
+          }
           return {
             tasa: pct > 0 ? pct / 100 : 0,
+            tasas,
             incluido: param?.sn_impuestoincluido === 'S',
             // ttipoparametros (módulo 3).field = sn_imprimefactura → gate del ticket
             snImprimeFactura: param?.sn_imprimefactura === 'S',
@@ -80,24 +95,24 @@ export class RestauranteService {
   }
 
   /**
-   * Bruto, descuento e ISV de una línea. El ISV se calcula sobre la base ya
-   * descontada. `subtotal` se envía SIEMPRE como bruto: el backend deriva
-   * `total = subTotal + impuesto − descuento` desde el detalle, así que meter
-   * la base en `subtotal` descontaría dos veces.
+   * Base, descuento e ISV de una línea con la tasa DEL PRODUCTO.
+   * `bruto` se devuelve como base imponible (precio sin IVA) para que el
+   * backend sume `subtotal + impuesto − descuento` y dé el total correcto.
    */
   calcularLinea(
     cantidad: number,
     precio: number,
     cfg: ConfigISV,
     descuentoPct = 0,
+    productoId?: number | null,
   ): { bruto: number; impuesto: number; descuento: number } {
-    const bruto = this.round2(cantidad * precio);
-    const descuento = this.round2((bruto * descuentoPct) / 100);
-    const base = this.round2(bruto - descuento);
-    const impuesto = cfg.incluido
-      ? this.round2((base * cfg.tasa) / (1 + cfg.tasa))
-      : this.round2(base * cfg.tasa);
-    return { bruto, impuesto, descuento };
+    const impuestoId = productoId != null ? this.impuestosPorProducto.get(Number(productoId)) : undefined;
+    const tasa = impuestoId != null ? cfg.tasas?.[String(impuestoId)] ?? cfg.tasa : cfg.tasa;
+    const total = this.round2(cantidad * precio);
+    const base = cfg.incluido && tasa > 0 ? this.round2(total / (1 + tasa)) : total;
+    const descuento = this.round2(base * (descuentoPct / 100));
+    const impuesto = this.round2((base - descuento) * tasa);
+    return { bruto: base, impuesto, descuento };
   }
 
   /** Reparte el porcentaje de descuento global a todas las líneas de una orden. */
@@ -107,7 +122,7 @@ export class RestauranteService {
       switchMap((cfg) =>
         forkJoin(
           items.map((item) => {
-            const { bruto, impuesto, descuento } = this.calcularLinea(item.cantidad, item.precioventa, cfg, descuentoPct);
+            const { bruto, impuesto, descuento } = this.calcularLinea(item.cantidad, item.precioventa, cfg, descuentoPct, item.productoId);
             return this.api
               .put<OrdenItem>('/facturacion/pedidos-det', item.pospeddetId, {
                 subtotal: bruto,
@@ -292,7 +307,7 @@ export class RestauranteService {
   ): Observable<OrdenItem> {
     return this.cargarISV().pipe(
       switchMap((cfg) => {
-        const { bruto, impuesto, descuento } = this.calcularLinea(1, producto.precio, cfg, descuentoPct);
+        const { bruto, impuesto, descuento } = this.calcularLinea(1, producto.precio, cfg, descuentoPct, producto.productoId);
         return this.api.post<OrdenItem>('/facturacion/pedidos-det', {
           pospedmaeId: ordenId,
           productoId: producto.productoId,
@@ -318,7 +333,7 @@ export class RestauranteService {
   cambiarCantidad(item: OrdenItem, cantidad: number, descuentoPct = item.p_descuento ?? 0): Observable<OrdenItem> {
     return this.cargarISV().pipe(
       switchMap((cfg) => {
-        const { bruto, impuesto, descuento } = this.calcularLinea(cantidad, item.precioventa, cfg, descuentoPct);
+        const { bruto, impuesto, descuento } = this.calcularLinea(cantidad, item.precioventa, cfg, descuentoPct, item.productoId);
         return this.api.put<OrdenItem>('/facturacion/pedidos-det', item.pospeddetId, {
           cantidad,
           subtotal: bruto,

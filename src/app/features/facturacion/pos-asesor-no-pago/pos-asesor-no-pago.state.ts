@@ -18,6 +18,7 @@ import {
   calcularTotales,
   estadoStock,
   redondear,
+  resolverTasa,
 } from './pos-asesor-no-pago.utils';
 
 /** Resultado de agregar un producto al carrito (para que el UI avise) */
@@ -42,6 +43,7 @@ export class PosAsesorNoPagoState {
   parametros = signal<ParametrosImpuesto>({
     tasa: TASA_ISV_DEFECTO,
     precioIncluyeImpuesto: false,
+    tasas: {},
   });
   formaspago = signal<OpcionPos[]>([]);
   tarjetas = signal<OpcionPos[]>([]);
@@ -163,7 +165,7 @@ export class PosAsesorNoPagoState {
         this.recalcularTodasLasLineas();
       },
       error: () => {
-        this.parametros.set({ tasa: TASA_ISV_DEFECTO, precioIncluyeImpuesto: false });
+        this.parametros.set({ tasa: TASA_ISV_DEFECTO, precioIncluyeImpuesto: false, tasas: {} });
         this.recalcularTodasLasLineas();
       },
     });
@@ -326,6 +328,7 @@ export class PosAsesorNoPagoState {
         existencia: producto.existencia,
         estado: producto.estado,
         sn_solicitado_bajo_demanda: producto.sn_solicitado_bajo_demanda,
+        impuestoId: producto.impuestoId ?? null,
       };
       this.filas.update((f) => [...f, this.recalcularLinea(nueva)]);
     }
@@ -380,8 +383,23 @@ export class PosAsesorNoPagoState {
       linea.descuentoPct,
       this.parametros(),
       exenta,
+      linea.impuestoId,
     );
     return { ...linea, impuesto, impuestoExcento, subTotal };
+  }
+
+  /**
+   * Tasas distintas presentes en el carrito, ej: "15% / 18%" (vacío si no hay
+   * líneas). Sustituye a la leyenda fija de tasa única.
+   */
+  etiquetaTasas(): string {
+    const params = this.parametros();
+    const tasas = new Set<number>();
+    for (const f of this.filas()) tasas.add(resolverTasa(params, f.impuestoId));
+    return [...tasas]
+      .sort((a, b) => a - b)
+      .map((t) => `${Math.round(t * 100)}%`)
+      .join(' / ');
   }
 
   // ═══════════════════════════════════════════════════════════════════

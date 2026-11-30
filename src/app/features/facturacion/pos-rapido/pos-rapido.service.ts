@@ -18,6 +18,8 @@ interface ProductoApi {
   stockMinimo?: number | string;
   sn_activo?: string;
   sn_solicitado_bajo_demanda?: string;
+  /** Impuesto del producto (tproducto.impuestoId) */
+  impuestoId?: number | string | null;
 }
 
 /** Fila de /inventario/existencias */
@@ -110,9 +112,17 @@ export class PosRapidoService {
         const porId = activos.find((i) => aNumero(i?.impuestoId) === impuestoId);
         const porModulo = porId ?? activos.find((i) => aNumero(i?.moduloId) === 3);
         const pct = aNumero(porModulo?.porcentaje);
+        // Catálogo completo impuestoId → tasa: la tasa de cada línea sale del
+        // impuesto del PRODUCTO, no de una tasa única para todo el carrito.
+        const tasas: Record<string, number> = {};
+        for (const i of activos) {
+          if (i?.impuestoId == null || i?.porcentaje == null) continue;
+          tasas[String(i.impuestoId)] = aNumero(i.porcentaje) / 100;
+        }
         return {
           tasa: pct > 0 ? pct / 100 : TASA_ISV_DEFECTO,
           precioIncluyeImpuesto: param?.sn_impuestoincluido === 'S',
+          tasas,
         };
       }),
     );
@@ -196,6 +206,11 @@ export class PosRapidoService {
       const precioOferta = oferta && oferta.precio > 0 ? oferta.precio : null;
       const bajoDemanda = p.sn_solicitado_bajo_demanda === 'S';
       const estado = estadoStock(existencia, stockMinimo);
+      const impuestoCrudo = Number(p.impuestoId);
+      const impuestoId =
+        p.impuestoId != null && p.impuestoId !== '' && Number.isFinite(impuestoCrudo) && impuestoCrudo > 0
+          ? impuestoCrudo
+          : null;
 
       catalogo.push({
         productoId,
@@ -210,6 +225,7 @@ export class PosRapidoService {
         // Bajo demanda sin existencia: no se marca "Agotado" (sigue siendo vendible)
         estado: estado === 'AGOTADO' && bajoDemanda ? 'BAJO' : estado,
         sn_solicitado_bajo_demanda: bajoDemanda ? 'S' : 'N',
+        impuestoId,
       });
     }
 

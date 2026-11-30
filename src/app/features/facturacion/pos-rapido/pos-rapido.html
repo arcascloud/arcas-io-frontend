@@ -176,7 +176,7 @@
         <span class="pf-value monto">{{ formatearMoneda(state.totales().bruto) }}</span>
       </div>
       <div class="pf-item">
-        <span class="pf-label">Impuesto ({{ tasaPct() }}%)</span>
+        <span class="pf-label">Impuesto</span>
         <span class="pf-value monto">{{ formatearMoneda(state.totales().impuesto) }}</span>
       </div>
       <div class="pf-item">
@@ -247,7 +247,7 @@
               <span>{{ formatearMoneda(state.totales().bruto) }}</span>
             </div>
             <div class="summary-line">
-              <span>Impuesto ({{ tasaPct() }}%)</span>
+              <span>Impuesto@if (state.etiquetaTasas(); as tasas) { ({{ tasas }}) }</span>
               <span>{{ formatearMoneda(state.totales().impuesto) }}</span>
             </div>
             <div class="summary-line">

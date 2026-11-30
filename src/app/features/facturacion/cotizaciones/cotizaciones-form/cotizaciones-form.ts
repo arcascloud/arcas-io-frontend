@@ -1,4 +1,4 @@
-﻿import { Component, inject, signal, computed, OnInit, DestroyRef } from '@angular/core';
+﻿import { Component, inject, signal, computed, OnInit, DestroyRef, ViewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
@@ -14,6 +14,7 @@ import { TooltipModule } from 'primeng/tooltip';
 import { DialogModule } from 'primeng/dialog';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
+import { AutoComplete, AutoCompleteModule, AutoCompleteCompleteEvent, AutoCompleteSelectEvent } from 'primeng/autocomplete';
 import { MessageService } from 'primeng/api';
 import { DialogService, DynamicDialogRef } from 'primeng/dynamicdialog';
 import { forkJoin } from 'rxjs';
@@ -37,6 +38,8 @@ interface FilaDet {
   cantidad: number;
   precio: number;
   subTotal: number;
+  /** Impuesto del producto (tproducto.impuestoId) — define su tasa de ISV */
+  impuestoId?: number | null;
   /** Importe del descuento de la línea (poscotdet.descuento) */
   descuento: number;
 }
@@ -59,6 +62,7 @@ interface FilaDet {
   DialogModule,
   IconFieldModule,
   InputIconModule,
+  AutoCompleteModule,
   ],
   providers: [DialogService],
   templateUrl: './cotizaciones-form.html',
@@ -92,6 +96,10 @@ export class CotizacionesForm implements OnInit {
   mae = signal<any>(null);
 
   qProducto = signal('');
+  /** Sugerencias del autocompletado de productos */
+  sugerenciasProducto = signal<Producto[]>([]);
+  /** Evita el bucle clear() → (onClear) → clear() */
+  private limpiandoAutocomplete = false;
   dialogProductos = signal(false);
   dialogCorreo = signal(false);
   empresaDet = signal<any[]>([]);
@@ -117,15 +125,23 @@ export class CotizacionesForm implements OnInit {
   /** tempresas.fechasistema — fecha del sistema de la empresa (PDF) */
   private fechaSistema: string | Date | null = null;
   private tasaImpuesto = 0.15;
+  /** sn_impuestoincluido del param-fac (módulo 3): mismo criterio que factura/POS */
+  private impuestoIncluido = false;
+  /** Catálogo impuestoId → tasa (cada línea usa la de su producto) */
+  private tasasImpuestos = new Map<number, number>();
   private contadorFila = 0;
   private cotizacionId: number | null = null;
 
   constructor(public dialogService: DialogService) {}
 
+  @ViewChild('buscadorProductos') buscadorProductos?: AutoComplete;
+
   ngOnInit() {
     this.buildForm();
     this.cargarGestores();
     this.cargarDescuentos();
+    this.cargarImpuestos();
+    this.cargarParamFac();
     this.cargarProductos();
     this.cargarEmpresa();
 
@@ -179,6 +195,51 @@ export class CotizacionesForm implements OnInit {
     });
   }
 
+  /** Catálogo de impuestos: tasa por impuestoId (cada línea usa la de su producto) */
+  private cargarImpuestos() {
+    this.api.get<any[]>('/parametros/impuestos').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (items) => {
+        this.tasasImpuestos.clear();
+        for (const i of items ?? []) {
+          if (i?.sn_activo === 'S' && i.impuestoId != null && i.porcentaje != null) {
+            this.tasasImpuestos.set(Number(i.impuestoId), Number(i.porcentaje) / 100);
+          }
+        }
+        this.recalcularTotales();
+      },
+    });
+  }
+
+  /** Parámetro de facturación: ¿el precio de venta ya incluye el ISV? */
+  private cargarParamFac() {
+    this.api.get<any>('/parametros/parametros/objeto?moduloId=3').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (p) => {
+        this.impuestoIncluido = p?.sn_impuestoincluido === 'S';
+        this.recalcularDescuentosLineas();
+      },
+    });
+  }
+
+  /** Tasa ISV de la línea: la del impuesto del producto, con respaldo global */
+  private tasaDeLinea(row: FilaDet): number {
+    return this.tasaPorId(row.impuestoId);
+  }
+
+  private tasaPorId(impuestoId?: number | null): number {
+    if (impuestoId != null) {
+      const t = this.tasasImpuestos.get(impuestoId);
+      if (typeof t === 'number' && Number.isFinite(t) && t >= 0) return t;
+    }
+    return this.tasaImpuesto;
+  }
+
+  /** Base imponible de un precio que ya trae ISV */
+  private baseImponible(precio: number, impuestoId?: number | null): number {
+    if (!this.impuestoIncluido) return precio;
+    const tasa = this.tasaPorId(impuestoId);
+    return tasa > 0 ? precio / (1 + tasa) : precio;
+  }
+
   /** % del descuento seleccionado en el cabecera */
   pctDescuento(): number {
     const id = Number(this.form?.get('descuentoId')?.value);
@@ -193,7 +254,16 @@ export class CotizacionesForm implements OnInit {
   private recalcularDescuentosLineas() {
     if (!this.filas().length) return;
     this.filas.update((f) =>
-      f.map((r) => ({ ...r, descuento: this.calcularDescuentoLinea(r.subTotal ?? 0) })),
+      f.map((r) => {
+        const bruto = Math.round((r.cantidad ?? 0) * (r.precio ?? 0) * 100) / 100;
+        const base = this.baseImponible(bruto, r.impuestoId);
+        const desc = this.calcularDescuentoLinea(base);
+        return {
+          ...r,
+          descuento: desc,
+          subTotal: this.impuestoIncluido ? Math.round((base - desc) * 100) / 100 : bruto,
+        };
+      }),
     );
     this.recalcularTotales();
   }
@@ -345,6 +415,7 @@ export class CotizacionesForm implements OnInit {
         r.imagenUrl = this.imagenesMap.get(Number(row.productoId)) ?? null;
       }
       if (producto) {
+        r.impuestoId = producto.impuestoId ?? null;
         const pid = Number(producto.produtoId);
         const tieneRegistro = this.existenciasMap.has(pid);
         const existencia = Number(this.existenciasMap.get(pid) ?? 0);
@@ -365,6 +436,75 @@ export class CotizacionesForm implements OnInit {
     });
 
     this.filas.set(resueltas);
+    // Los detalles cargados traen el bruto; se convierten a base descontada
+    // para que la columna Subtotal cuadre con el pie.
+    for (const r of this.filas()) this.recalcularFila(r);
+    this.recalcularTotales();
+  }
+
+  /** Sugerencias del autocompletado: filtra el catálogo ya cargado; si no hay
+   *  coincidencias locales, consulta el backend por código de barras. */
+  filtrarProductosAC(event: AutoCompleteCompleteEvent): void {
+    const q = String(event.query ?? '').trim().toLowerCase();
+    if (!q) {
+      this.sugerenciasProducto.set([]);
+      return;
+    }
+    const local = this.productosArray.filter(
+      (p) =>
+        (p.codbarra ?? '').toLowerCase().includes(q) ||
+        (p.descripcion ?? '').toLowerCase().includes(q),
+    );
+    if (local.length > 0) {
+      this.sugerenciasProducto.set(local.slice(0, 15));
+      return;
+    }
+    if (q.length < 3) {
+      this.sugerenciasProducto.set([]);
+      return;
+    }
+    this.api.get<any>('/inventario/productos/buscar', { q }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res) => {
+        const items = Array.isArray(res) ? res : (res?.value ?? []);
+        this.sugerenciasProducto.set(items.slice(0, 15));
+      },
+      error: () => this.sugerenciasProducto.set([]),
+    });
+  }
+
+  /** Al elegir una sugerencia se agrega la fila directamente (sin botón Buscar) */
+  seleccionarSugerencia(event: AutoCompleteSelectEvent): void {
+    // PrimeNG entrega el producto en event.value, NO en el evento mismo
+    const producto = event?.value as Producto | undefined;
+    if (!producto) return;
+    this.agregarProductoDirecto(producto);
+    this.limpiarAutocomplete();
+  }
+
+  /** Limpia el input y las sugerencias tras seleccionar (o con el botón ×) */
+  limpiarAutocomplete(): void {
+    if (this.limpiandoAutocomplete) return;
+    this.limpiandoAutocomplete = true;
+    this.qProducto.set('');
+    this.sugerenciasProducto.set([]);
+    // PrimeNG re-escribe el label del input después de (onSelect): limpiar
+    // en el siguiente tick y devolver el foco para poder buscar otro ítem.
+    setTimeout(() => {
+      this.buscadorProductos?.clear();
+      this.qProducto.set('');
+      this.sugerenciasProducto.set([]);
+      this.buscadorProductos?.inputEL?.nativeElement?.focus?.();
+      this.limpiandoAutocomplete = false;
+    });
+  }
+
+  /** Enter con código escaneado completo (sin elegir sugerencia) */
+  onAutocompleteKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Enter') return;
+    const texto = this.qProducto().trim();
+    if (texto.length >= 13) {
+      this.onBuscarProducto({ target: { value: texto } } as unknown as Event);
+    }
   }
 
   onBuscarProducto(event: Event) {
@@ -457,6 +597,7 @@ export class CotizacionesForm implements OnInit {
       cantidad: 1,
       precio: Number(p.precioventa) || 0,
       subTotal: Number(p.precioventa) || 0,
+      impuestoId: p.impuestoId ?? null,
       descuento: 0,
     };
     this.filas.update((f) => [...f, row]);
@@ -471,24 +612,47 @@ export class CotizacionesForm implements OnInit {
   recalcularFila(row: FilaDet) {
     const cantidad = row.cantidad ?? 0;
     const precio = row.precio ?? 0;
-    row.subTotal = Math.round(cantidad * precio * 100) / 100;
-    row.descuento = this.calcularDescuentoLinea(row.subTotal);
+    const bruto = Math.round(cantidad * precio * 100) / 100;
+    const base = this.baseImponible(bruto, row.impuestoId);
+    row.descuento = this.calcularDescuentoLinea(base);
+    // Subtotal de la fila = base descontada (cuadra con el pie: Σ filas = Subtotal)
+    row.subTotal = this.impuestoIncluido ? Math.round((base - row.descuento) * 100) / 100 : bruto;
     this.filas.update((f) => [...f]);
     this.recalcularTotales();
   }
 
   recalcularTotales() {
-    let subTotal = 0;
+    let bruto = 0;
+    let base = 0;
     let descuento = 0;
+    let impuesto = 0;
+    const pct = this.pctDescuento();
     for (const r of this.filas()) {
-      subTotal += r.subTotal ?? 0;
-      descuento += r.descuento ?? 0;
+      // El bruto se toma de cantidad × precio (no de row.subTotal, que ahora
+      // muestra la base descontada para cuadrar con el pie).
+      const b = Math.round((r.cantidad ?? 0) * (r.precio ?? 0) * 100) / 100;
+      bruto += b;
+      if (this.impuestoIncluido) {
+        // Misma regla que factura/POS: descuento sobre la base sin IVA e
+        // ISV sobre la base descontada (acumulado sin redondeo por línea).
+        const tasa = this.tasaPorId(r.impuestoId);
+        const baseLinea = tasa > 0 ? b / (1 + tasa) : b;
+        const descLinea = baseLinea * (pct / 100);
+        base += baseLinea;
+        descuento += descLinea;
+        impuesto += (baseLinea - descLinea) * tasa;
+      } else {
+        descuento += r.descuento ?? 0;
+        const baseNeta = b - (r.descuento ?? 0);
+        impuesto += Math.round(baseNeta * this.tasaDeLinea(r) * 100) / 100;
+      }
     }
-    subTotal = Math.round(subTotal * 100) / 100;
+    const subTotal = Math.round((this.impuestoIncluido ? base - descuento : bruto) * 100) / 100;
     descuento = Math.round(descuento * 100) / 100;
-    // ISV sobre el bruto (mismo patrón que Facturación): total = sub + ISV − descuento
-    const impuesto = Math.round(subTotal * this.tasaImpuesto * 100) / 100;
-    const total = Math.round((subTotal + impuesto - descuento) * 100) / 100;
+    impuesto = Math.round(impuesto * 100) / 100;
+    const total = Math.round(
+      (this.impuestoIncluido ? subTotal + impuesto : subTotal + impuesto - descuento) * 100,
+    ) / 100;
     this.totales.set({ subTotal, descuento, impuesto, total });
   }
 

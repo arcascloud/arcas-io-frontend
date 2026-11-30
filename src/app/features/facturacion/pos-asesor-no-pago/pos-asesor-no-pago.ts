@@ -111,7 +111,6 @@ export class PosAsesorNoPago implements OnInit {
   catalogoVisible = computed(() => this.catalogoFiltrado().slice(0, this.limite()));
   hayMas = computed(() => this.catalogoFiltrado().length > this.limite());
   hayFiltro = computed(() => this.consulta().trim().length > 0);
-  tasaPct = computed(() => Math.round(this.state.parametros().tasa * 100));
   /** Reduce el ancho del catálogo solo mientras el carrito está visible */
   conCarrito = computed(
     () => this.drawerAbierto() && this.state.filas().length > 0 && !this.isMobile(),
@@ -254,6 +253,11 @@ export class PosAsesorNoPago implements OnInit {
     const existencia = Number(p?.existencia) || 0;
     const stockMinimo = Number(p?.stockMinimo) || 0;
     const bajoDemanda = p?.sn_solicitado_bajo_demanda === 'S';
+    const impuestoCrudo = Number(p?.impuestoId);
+    const impuestoId =
+      p?.impuestoId != null && p?.impuestoId !== '' && Number.isFinite(impuestoCrudo) && impuestoCrudo > 0
+        ? impuestoCrudo
+        : null;
     return {
       productoId,
       codbarra: String(p?.codbarra ?? ''),
@@ -266,6 +270,7 @@ export class PosAsesorNoPago implements OnInit {
       stockMinimo,
       estado: existencia <= 0 ? (bajoDemanda ? 'BAJO' : 'AGOTADO') : existencia <= stockMinimo ? 'BAJO' : 'ALTA',
       sn_solicitado_bajo_demanda: bajoDemanda ? 'S' : 'N',
+      impuestoId,
     };
   }
 

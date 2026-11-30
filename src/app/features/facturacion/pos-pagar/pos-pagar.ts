@@ -100,8 +100,6 @@ export class PosPagar implements OnInit {
     { label: 'Diplomáticos / Organismos (DIO)', value: 'DIO' },
   ];
 
-  tasaPct = computed(() => Math.round(this.state.parametros().tasa * 100));
-
   ngOnInit(): void {
     console.log('[POS] PosPagar ngOnInit — filas:', this.state.filas().length);
     this.state.cargarContexto();

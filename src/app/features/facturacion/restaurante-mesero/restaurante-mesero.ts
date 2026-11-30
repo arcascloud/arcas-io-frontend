@@ -594,9 +594,9 @@ export class RestauranteMesero implements OnInit {
     return etiquetaPuesto(o.nromesa);
   }
 
-  /** Total de la línea: si el precio ya incluye ISV, el bruto es el total; si no, se suma el ISV. */
+  /** Total de la línea = base + ISV − descuento (misma fórmula del backend). */
   totalLinea(item: ItemMesero): number {
-    return this.isv().incluido ? item.subtotal : item.subtotal + item.impuesto;
+    return (item.subtotal ?? 0) + (item.impuesto ?? 0) - (item.descuento ?? 0);
   }
 
   /** Etiqueta del toggle APAGADO — MISMO CASE que la consulta oficial de estado
