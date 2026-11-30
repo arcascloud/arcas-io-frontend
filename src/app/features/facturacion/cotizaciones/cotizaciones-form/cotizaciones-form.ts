@@ -30,6 +30,8 @@ import { FooterHelper } from '../../../helpers/footer';
 
 interface FilaDet {
   fila: number;
+  /** ID del detalle existente (edición); null en líneas nuevas */
+  poscotdetId?: number | null;
   productoId: number | null;
   codbarra: string;
   descripcion: string;
@@ -92,6 +94,8 @@ export class CotizacionesForm implements OnInit {
   descuentos = signal<any[]>([]);
 
   filas = signal<FilaDet[]>([]);
+  /** IDs de detalle tal como se cargaron (para sincronizar altas/bajas en edición) */
+  detallesCargados = signal<number[]>([]);
   totales = signal({ subTotal: 0, descuento: 0, impuesto: 0, total: 0 });
   mae = signal<any>(null);
 
@@ -246,6 +250,24 @@ export class CotizacionesForm implements OnInit {
     return id ? this.descuentosMap.get(id) ?? 0 : 0;
   }
 
+  /** Precio unitario sin ISV (cuando el precio de venta ya lo incluye) */
+  precioSinImpuesto(row: FilaDet): number {
+    const precio = Number(row.precio) || 0;
+    return Math.round(this.baseImponible(precio, row.impuestoId) * 100) / 100;
+  }
+
+  /** ISV de la línea, calculado sobre la base ya descontada */
+  impuestoFila(row: FilaDet): number {
+    const bruto = Math.round(((row.cantidad ?? 0) * (row.precio ?? 0)) * 100) / 100;
+    const tasa = this.tasaDeLinea(row);
+    if (tasa <= 0 || bruto <= 0) return 0;
+    const base = this.baseImponible(bruto, row.impuestoId);
+    const desc = this.impuestoIncluido
+      ? base * (this.pctDescuento() / 100)
+      : (row.descuento ?? 0);
+    return Math.round((base - desc) * tasa * 100) / 100;
+  }
+
   /** Recalcula el descuento de todas las líneas (al cambiar el descuento del cabecera) */
   onDescuentoChange() {
     this.recalcularDescuentosLineas();
@@ -334,10 +356,15 @@ export class CotizacionesForm implements OnInit {
     this.api.get<any>('/facturacion/cotizaciones-det/mae/' + cotizacionId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         const dets = res?.value ?? (Array.isArray(res) ? res : []);
+        // Memoria de los detalles originales: permite borrar los que se quiten de la grilla
+        this.detallesCargados.set(
+          dets.map((d: any) => Number(d.poscotdetId)).filter((id: number) => !!id),
+        );
         for (const d of dets) {
-          const row: FilaDet = {
-            fila: ++this.contadorFila,
-            productoId: Number(d.productoId) || null,
+        const row: FilaDet = {
+          fila: ++this.contadorFila,
+          poscotdetId: Number(d.poscotdetId) || null,
+          productoId: Number(d.productoId) || null,
             codbarra: d.codbarra ?? '',
             // La descripción se resuelve cuando llegan los productos (puede llegar después)
             descripcion: '',
@@ -745,34 +772,76 @@ export class CotizacionesForm implements OnInit {
   private guardarDetalles(cotizacionId: number) {
     const filasArr = this.filas();
     const empresaId = this.auth.currentUser()?.empresaId;
+    const ruta = '/facturacion/cotizaciones-det';
+    const payload = (r: FilaDet) => ({
+      poscotmaeId: cotizacionId,
+      productoId: r.productoId,
+      codbarra: r.codbarra || '',
+      cantidad: r.cantidad ?? 0,
+      precio: r.precio ?? 0,
+      subTotal: r.subTotal,
+      descuento: r.descuento ?? 0,
+      empresaId,
+    });
+    const exito = (mensaje: string) => {
+      this.guardando.set(false);
+      this.msgs.add({ severity: 'success', summary: 'Guardado', detail: mensaje });
+      this.volver();
+    };
 
     if (this.esEdicion()) {
-      this.volverConMensaje('Cotizacion #' + cotizacionId + ' actualizada');
+      const idsActuales = filasArr
+        .map((r) => Number(r.poscotdetId))
+        .filter((id) => !!id);
+      const idsABorrar = this.detallesCargados().filter((id) => !idsActuales.includes(id));
+      const ops: any[] = [
+        ...idsABorrar.map((id) => this.service.deleteDet<any>(ruta, id)),
+        ...filasArr
+          .filter((r) => !!r.poscotdetId)
+          // sinContexto: no re-estampa usuarioCreated en el detalle original
+          .map((r) =>
+            this.service.updateDet<any>(ruta, Number(r.poscotdetId), payload(r), {
+              sinContexto: true,
+            }),
+          ),
+        ...filasArr
+          .filter((r) => !r.poscotdetId)
+          .map((r) => this.service.createDet<any>(ruta, payload(r))),
+      ];
+
+      if (ops.length === 0) {
+        this.volverConMensaje('Cotizacion #' + cotizacionId + ' actualizada');
+        return;
+      }
+
+      forkJoin(ops).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => {
+          this.detallesCargados.set(idsActuales);
+          exito('Cotizacion #' + cotizacionId + ' actualizada');
+        },
+        error: () => {
+          this.guardando.set(false);
+          this.msgs.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: 'La cabecera se actualizó pero no se pudieron sincronizar los detalles',
+          });
+        },
+      });
       return;
     }
 
-    const detOps = filasArr.map((r) =>
-      this.service.createDet<any>('/facturacion/cotizaciones-det', {
-        poscotmaeId: cotizacionId,
-        productoId: r.productoId,
-        codbarra: r.codbarra || '',
-        cantidad: r.cantidad ?? 0,
-        precio: r.precio ?? 0,
-        subTotal: r.subTotal,
-        descuento: r.descuento ?? 0,
-        empresaId,
-      }),
-    );
+    const detOps = filasArr.map((r) => this.service.createDet<any>(ruta, payload(r)));
 
     forkJoin(detOps).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        this.guardando.set(false);
-        this.msgs.add({ severity: 'success', summary: 'Guardado', detail: 'Cotizacion #' + cotizacionId + ' creada' });
-        this.volver();
-      },
+      next: () => exito('Cotizacion #' + cotizacionId + ' creada'),
       error: () => {
         this.guardando.set(false);
-        this.msgs.add({ severity: 'warn', summary: 'Advertencia', detail: 'Cotizacion #' + cotizacionId + ' creada, pero fallo el detalle' });
+        this.msgs.add({
+          severity: 'warn',
+          summary: 'Advertencia',
+          detail: 'Cotizacion #' + cotizacionId + ' creada, pero fallo el detalle',
+        });
         this.volver();
       },
     });

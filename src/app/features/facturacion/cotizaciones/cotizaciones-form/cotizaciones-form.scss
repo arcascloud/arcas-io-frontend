@@ -160,6 +160,7 @@
 
 .col-precio {
   width: 8rem;
+  text-align: right;
 }
 
 .col-estado {
@@ -172,18 +173,49 @@
 
 .col-subtotal {
   width: 8rem;
+  text-align: right;
+  }
+  
+  .tabla-leyenda {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.78rem;
+    color: var(--c-text-muted);
+    background: var(--c-surface-ground);
+  
+    i {
+      margin-right: 0.4rem;
+      color: var(--c-primary);
+    }
 }
 
 .celda-img {
   text-align: center;
 }
 
+// Mismo tratamiento que nueva-factura: halo blanco circular + imagen con máscara radial
+.img-backlight {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--c-border) 45%, transparent),
+    0 0 8px 1px color-mix(in srgb, var(--c-border) 55%, transparent),
+    0 0 18px 3px color-mix(in srgb, var(--c-border) 32%, transparent);
+}
 .img-producto {
-  background: var(--c-bg-white);
-  border-radius: 7px;
+  background: transparent;
   object-fit: contain;
-  width: 52px;
-    height: 52px;
+  width: 50px;
+    height: 50px;
+    border-radius: 46%;
+    -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, #000 78%, transparent 100%);
+    mask-image: radial-gradient(circle closest-side at 50% 50%, #000 78%, transparent 100%);
+    box-shadow: none;
   cursor: zoom-in;
 }
 
@@ -328,7 +360,7 @@
                                                                                                                                                                                                                                                                 // Buscador + Descuento: se apilan (buscador arriba, select abajo full width)
                                                                                                                                                                                                                                                                 .buscador-fila {
                                                                                                                                                                                                                                                                   flex-wrap: wrap;
-                                                                                                                                
+
                                                                                                                                                                                                                                                                   p-iconfield {
                                                                                                                                                                                                                                                                     flex: 1 1 100%;
                                                                                                                                                                                                                                                                     width: 100%;

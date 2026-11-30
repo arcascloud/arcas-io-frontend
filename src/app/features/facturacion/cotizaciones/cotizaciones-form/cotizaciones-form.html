@@ -104,8 +104,10 @@
                 <th class="col-img"></th>
                 <th>Producto</th>
                 <th class="col-estado">Existencia</th>
-                <th class="col-precio">Precio</th>
                 <th class="col-cantidad">Cantidad</th>
+                <th class="col-precio">Precio Venta</th>
+                <th class="col-precio">Precio sin impuesto</th>
+                <th class="col-precio">Impuesto</th>
                 <th class="col-subtotal">Subtotal</th>
               </tr>
             </ng-template>
@@ -119,11 +121,13 @@
                 </td>
                 <td class="celda-img">
                   @if (row.imagenUrl) {
-                    <img [src]="row.imagenUrl" [alt]="row.descripcion" width="50" class="img-producto"
-                      (mouseenter)="onImgHover(row.imagenUrl, $event)" (mousemove)="onImgMove($event)"
-                      (mouseleave)="onImgLeave()" />
+                    <span class="img-backlight">
+                      <img [src]="row.imagenUrl" [alt]="row.descripcion" width="50" class="img-producto"
+                        (mouseenter)="onImgHover(row.imagenUrl, $event)" (mousemove)="onImgMove($event)"
+                        (mouseleave)="onImgLeave()" />
+                    </span>
                   } @else {
-                    <i class="pi pi-images img-placeholder"></i>
+                    <span class="img-backlight img-placeholder"><i class="pi pi-images"></i></span>
                   }
                 </td>
                 <td>
@@ -137,21 +141,27 @@
                   <p-tag [value]="row.estado" [severity]="getSeverity(row.estado)" styleClass="tag-sm" />
                 </td>
 
-                <td>
-                  <p-inputnumber [size]="'small'" [(ngModel)]="row.precio" [ngModelOptions]="{ standalone: true }" (ngModelChange)="recalcularFila(row)" [min]="0" mode="currency" currency="HNL" [locale]="'es-HN'" [minFractionDigits]="2" [maxFractionDigits]="2" [useGrouping]="true" [inputStyle]="{ 'width': '100%' }" />
-                </td>
-
-                <td>
+                <td class="text-right">
                   <p-inputnumber [size]="'small'" [(ngModel)]="row.cantidad" [ngModelOptions]="{ standalone: true }" (ngModelChange)="recalcularFila(row)" [min]="0" [maxFractionDigits]="2" [inputStyle]="{ 'width': '100%' }" />
                 </td>
-                <td>
-                  <span class="text-right">{{ moneda(row.subTotal) }}</span>
-                </td>
+
+                <td class="text-right">{{ moneda(row.precio) }}</td>
+
+                <td class="text-right">{{ moneda(precioSinImpuesto(row)) }}</td>
+                <td class="text-right">{{ moneda(impuestoFila(row)) }}</td>
+                <td class="text-right">{{ moneda(row.subTotal) }}</td>
               </tr>
             </ng-template>
             <ng-template pTemplate="emptymessage">
               <tr>
-                <td colspan="7" class="text-center p-3">Sin artículos. Agregue el primer artículo.</td>
+                <td colspan="9" class="text-center p-3">Sin artículos. Agregue el primer artículo.</td>
+              </tr>
+            </ng-template>
+            <ng-template #footer>
+              <tr>
+                <td colspan="9" class="tabla-leyenda">
+                  <i class="pi pi-info-circle"></i> El precio de venta ya incluye el impuesto.
+                </td>
               </tr>
             </ng-template>
           </p-table>

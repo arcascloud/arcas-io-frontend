@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiService } from './api.service';
+import { ApiService, ApiWriteOpts } from './api.service';
 import { DashboardVentas } from '../models/facturacion.models';
 
 @Injectable({ providedIn: 'root' })
@@ -75,8 +75,13 @@ export class FacturacionService {
    * @param payload - Datos a actualizar del registro
    * @returns Observable con el registro de detalle actualizado
    */
-  updateDet<T>(ruta: string, id: number, payload: unknown): Observable<T> {
-    return this.api.put<T>(ruta, id, payload);
+  updateDet<T>(ruta: string, id: number, payload: unknown, opts?: ApiWriteOpts): Observable<T> {
+    return this.api.put<T>(ruta, id, payload, opts);
+  }
+
+  /** Elimina un registro de detalle por ID en una ruta específica. */
+  deleteDet<T>(ruta: string, id: number): Observable<T> {
+    return this.api.delete<T>(ruta, id);
   }
 
   /**
