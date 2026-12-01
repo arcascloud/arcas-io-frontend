@@ -74,6 +74,13 @@ export interface TotalesPos {
   items: number;
   /** Suma del ISV dejado de cobrar (ventas exentas) */
   importeExcento: number;
+  subtotalNeto: number;
+  baseGravada15: number;
+  isv15: number;
+  baseGravada18: number;
+  isv18: number;
+  importeExentoNeto: number;
+  importeExoneradoNeto: number;
 }
 
 /** Fila del diálogo de cobro (múltiples pagos por venta) */

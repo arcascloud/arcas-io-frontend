@@ -40,6 +40,8 @@ export interface FacturaImpuestos {
   excento?: number;
   gravado15?: number;
   gravado18?: number;
+  isv15?: number;
+  isv18?: number;
 }
 
 /** Datos necesarios para imprimir (salen de GET /facturacion/facturas/:id/ticket) */
@@ -392,11 +394,15 @@ export class FacturaImpresionService {
     content.push(
       this.filaTicket('Subtotal:', 'L ' + this.formatNum(subtotal)),
       this.filaTicket('-Rebajas y Descuentos:', 'L ' + this.formatNum(descuento)),
-      this.filaTicket('Importe Exonerado:', 'L ' + this.formatNum(imp.exonerado)),
-      this.filaTicket('Importe Excento:', 'L ' + this.formatNum(imp.excento)),
-      this.filaTicket('Importe Gravado 15%:', 'L ' + this.formatNum(imp.gravado15)),
-      this.filaTicket('Importe Gravado 18%:', 'L ' + this.formatNum(imp.gravado18)),
-      this.filaTicket('Total a pagar:', 'L ' + this.formatNum(total), true, 10),
+      this.sepTicket(anchoUtil),
+      this.filaTicket('Importe Exonerado:'.padStart(22, ' '), this.valorTicket(imp.exonerado)),
+      this.filaTicket('Importe Excento:'.padStart(22, ' '), this.valorTicket(imp.excento)),
+      this.filaTicket('Importe Gravado 15%.:'.padStart(22, ' '), this.valorTicket(imp.gravado15)),
+      this.filaTicket('Importe Gravado 18%.:'.padStart(22, ' '), this.valorTicket(imp.gravado18)),
+      this.filaTicket('ISV (15%)..:'.padStart(22, ' '), this.valorTicket(imp.isv15)),
+      this.filaTicket('ISV (18%)..:'.padStart(22, ' '), this.valorTicket(imp.isv18)),
+      this.sepTicket(anchoUtil),
+      this.filaTicket('Total a pagar..:'.padStart(22, ' '), this.valorTicket(total), true, 10),
       this.sepTicket(anchoUtil),
     );
 
@@ -417,11 +423,11 @@ export class FacturaImpresionService {
 
     // ----- Efectivo / tarjeta y cambio -----
     const resumenPago = this.resumenPagoTicket(pagos, f);
+    const etiquetaPago = resumenPago.etiqueta.replace(/:$/, '..:').padStart(22, ' ');
     content.push(
-      this.filaTicket(resumenPago.etiqueta, this.formatNum(resumenPago.monto)),
-      this.sepTicket(anchoUtil),
+      this.filaTicket(etiquetaPago, this.valorTicket(resumenPago.monto, false)),
       ...(resumenPago.hayEfectivo
-        ? [this.filaTicket('Cambio:', this.formatNum(resumenPago.cambio))]
+        ? [this.filaTicket('Cambio..:'.padStart(22, ' '), this.valorTicket(resumenPago.cambio, false))]
         : []),
       { text: 'Total en Letras:', fontSize: 7, margin: [0, 5, 0, 1] },
       { text: letras, bold: true, fontSize: 7.5, margin: [0, 0, 0, 2] },
@@ -457,11 +463,11 @@ export class FacturaImpresionService {
   /**
    * Altura estimada del ticket en puntos (el PDF es de una sola página;
    * se calcula para que la bobina no sobre ni falte).
-   * Base: encabezado + datos + totales (8 líneas) + efectivo/cambio + pie legal.
+   * Base: encabezado + datos + totales (13 líneas) + efectivo/cambio + pie legal.
    * `extras`: bloque Cajero/TPV + bloques de constancia.
    */
   private alturaTicketPdf(items: number, pagos: number, corr: boolean, letrasLineas: number, extras = 0): number {
-    let alto = 370;
+    let alto = 415;
     if (corr) alto += 62;
     alto += extras;
     alto += items * 26;
@@ -488,20 +494,27 @@ export class FacturaImpresionService {
 
   /**
    * Desglose fiscal por tasa. Viene del backend (GET /facturas/:id/ticket →
-   * `impuestos`); si falta (cache vieja / respuesta sin desglose), el ISV
-   * total se atribuye a la tasa 15% para no perderlo.
+   * `impuestos`). Si es una respuesta legacy sin `isv15/isv18`, los valores
+   * `gravado*` son ISV y se convierten a base para no perder el desglose.
    */
   private desgloseFiscal(f: any, data: FacturaImpresionData): FacturaImpuestos {
     const imp = data?.impuestos;
     if (imp && (imp.gravado15 != null || imp.gravado18 != null)) {
+      const g15 = Number(imp.gravado15) || 0;
+      const g18 = Number(imp.gravado18) || 0;
+      const legacy = imp.isv15 == null && imp.isv18 == null;
+      const isv15 = legacy ? g15 : (Number(imp.isv15) || 0);
+      const isv18 = legacy ? g18 : (Number(imp.isv18) || 0);
       return {
         exonerado: Number(imp.exonerado) || 0,
         excento: Number(imp.excento) || 0,
-        gravado15: Number(imp.gravado15) || 0,
-        gravado18: Number(imp.gravado18) || 0,
+        gravado15: legacy ? Math.round((isv15 / 0.15) * 100) / 100 : g15,
+        gravado18: legacy ? Math.round((isv18 / 0.18) * 100) / 100 : g18,
+        isv15,
+        isv18,
       };
     }
-    return { exonerado: 0, excento: 0, gravado15: Number(f?.impuesto) || 0, gravado18: 0 };
+    return { exonerado: 0, excento: 0, gravado15: 0, gravado18: 0, isv15: Number(f?.impuesto) || 0, isv18: 0 };
   }
 
   /**
@@ -525,6 +538,11 @@ export class FacturaImpresionService {
       fontSize: size,
       margin: [0, 1, 0, 1],
     };
+  }
+
+  private valorTicket(valor: number, conL = true): string {
+    const numero = (Number(valor) || 0).toFixed(2).padStart(6, ' ');
+    return (conL ? 'L ' : '') + numero;
   }
 
   /** Separador punteado del ticket (dashed) */
@@ -669,7 +687,9 @@ export class FacturaImpresionService {
               '\n', { text: 'Importe Exonerado: ', bold: true }, 'L ' + imp.exonerado.toFixed(2),
               '\n', { text: 'Importe Excento: ', bold: true }, 'L ' + imp.excento.toFixed(2),
               '\n', { text: 'Importe Gravado 15%: ', bold: true }, 'L ' + imp.gravado15.toFixed(2),
+              '\n', { text: '          ISV (15%): ', bold: true }, 'L ' + imp.isv15.toFixed(2),
               '\n', { text: 'Importe Gravado 18%: ', bold: true }, 'L ' + imp.gravado18.toFixed(2),
+              '\n', { text: '          ISV (18%): ', bold: true }, 'L ' + imp.isv18.toFixed(2),
               '\n', { text: 'Total a pagar: ', bold: true, fontSize: 14 }, { text: 'L ' + total.toFixed(2), bold: true, fontSize: 14, color: '#000000' },
             ] },
           ],

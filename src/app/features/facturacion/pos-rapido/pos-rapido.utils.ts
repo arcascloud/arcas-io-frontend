@@ -9,6 +9,8 @@ import type {
 /** Tasa de ISV por defecto cuando /parametros no responde */
 export const TASA_ISV_DEFECTO = 0.15;
 
+export const TASA_ISV_18 = 0.18;
+
 /** Tarjetas visibles por página del catálogo (evita renderizar miles de nodos) */
 export const TARJETAS_POR_PAGINA = 48;
 
@@ -117,24 +119,40 @@ export function calcularTotales(filas: LineaPos[], params?: ParametrosImpuesto):
   let importeExcento = 0;
   let total = 0;
   let items = 0;
+  let baseGravada15 = 0;
+  let isv15 = 0;
+  let baseGravada18 = 0;
+  let isv18 = 0;
+  let importeExentoNeto = 0;
+  let importeExoneradoNeto = 0;
 
   for (const fila of filas) {
     const b = fila.cantidad * fila.precio;
+    const tasaFila = resolverTasa(params, fila.impuestoId);
+    const exenta = (fila.impuestoExcento ?? 0) > 0 && (fila.impuesto ?? 0) === 0;
     if (incluido) {
-      // Descuento sobre la BASE SIN IVA y ISV sobre la base descontada
-      // (mismo criterio que Nueva Factura: 136.99 × 5% = 6.85, no 8.00).
-      const tasaFila = resolverTasa(params, fila.impuestoId);
       const baseLinea = tasaFila > 0 ? b / (1 + tasaFila) : b;
       const descLinea = baseLinea * (fila.descuentoPct / 100);
       base += baseLinea;
       descuento += descLinea;
-      const exenta = (fila.impuestoExcento ?? 0) > 0 && (fila.impuesto ?? 0) === 0;
       if (!exenta) impuesto += (baseLinea - descLinea) * tasaFila;
     } else {
       const brutoFila = redondear(b);
       bruto += brutoFila;
       descuento += redondear(brutoFila * (fila.descuentoPct / 100));
       impuesto += fila.impuesto;
+    }
+    const baseNeta = redondear(fila.subTotal - fila.impuesto);
+    if (exenta && tasaFila > 0) {
+      importeExoneradoNeto += baseNeta;
+    } else if (tasaFila === 0) {
+      importeExentoNeto += baseNeta;
+    } else if (Math.abs(tasaFila - TASA_ISV_18) < 0.0001) {
+      baseGravada18 += baseNeta;
+      isv18 += fila.impuesto;
+    } else {
+      baseGravada15 += baseNeta;
+      isv15 += fila.impuesto;
     }
     importeExcento += fila.impuestoExcento ?? 0;
     total += fila.subTotal;
@@ -144,17 +162,29 @@ export function calcularTotales(filas: LineaPos[], params?: ParametrosImpuesto):
   const subTotalR = redondear(incluido ? base - descuento : bruto);
   const impuestoR = redondear(impuesto);
   const descuentoR = redondear(descuento);
+  const baseGravada15R = redondear(baseGravada15);
+  const isv15R = redondear(isv15);
+  const baseGravada18R = redondear(baseGravada18);
+  const isv18R = redondear(isv18);
+  const importeExentoNetoR = redondear(importeExentoNeto);
+  const importeExoneradoNetoR = redondear(importeExoneradoNeto);
 
   return {
-    // "Subtotal venta" = BASE YA DESCONTADA (136.99 − 6.85 = 130.14).
-    // El descuento se muestra aparte como información; el Gran Total es
-    // Subtotal + Impuesto = 130.14 + 21.86 = 152.00.
     bruto: subTotalR,
     descuento: descuentoR,
     impuesto: impuestoR,
     total: incluido ? redondear(subTotalR + impuestoR) : redondear(total),
     items,
     importeExcento: redondear(importeExcento),
+    subtotalNeto: redondear(
+      baseGravada15R + baseGravada18R + importeExentoNetoR + importeExoneradoNetoR,
+    ),
+    baseGravada15: baseGravada15R,
+    isv15: isv15R,
+    baseGravada18: baseGravada18R,
+    isv18: isv18R,
+    importeExentoNeto: importeExentoNetoR,
+    importeExoneradoNeto: importeExoneradoNetoR,
   };
 }
 
