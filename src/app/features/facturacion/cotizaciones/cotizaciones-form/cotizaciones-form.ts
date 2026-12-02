@@ -261,11 +261,12 @@ export class CotizacionesForm implements OnInit {
     const bruto = Math.round(((row.cantidad ?? 0) * (row.precio ?? 0)) * 100) / 100;
     const tasa = this.tasaDeLinea(row);
     if (tasa <= 0 || bruto <= 0) return 0;
-    const base = this.baseImponible(bruto, row.impuestoId);
-    const desc = this.impuestoIncluido
-      ? base * (this.pctDescuento() / 100)
-      : (row.descuento ?? 0);
-    return Math.round((base - desc) * tasa * 100) / 100;
+    const brutoDesc = Math.round(bruto * (1 - this.pctDescuento() / 100) * 100) / 100;
+    if (this.impuestoIncluido) {
+      const base = this.baseImponible(brutoDesc, row.impuestoId);
+      return Math.round((brutoDesc - base) * 100) / 100;
+    }
+    return Math.round(brutoDesc * tasa * 100) / 100;
   }
 
   /** Recalcula el descuento de todas las líneas (al cambiar el descuento del cabecera) */
@@ -278,23 +279,19 @@ export class CotizacionesForm implements OnInit {
     this.filas.update((f) =>
       f.map((r) => {
         const bruto = Math.round((r.cantidad ?? 0) * (r.precio ?? 0) * 100) / 100;
-        const base = this.baseImponible(bruto, r.impuestoId);
-        const desc = this.calcularDescuentoLinea(base);
+        const brutoDesc = Math.round(bruto * (1 - this.pctDescuento() / 100) * 100) / 100;
+        const baseAntes = this.baseImponible(bruto, r.impuestoId);
+        const baseDesc = this.baseImponible(brutoDesc, r.impuestoId);
         return {
           ...r,
-          descuento: desc,
-          subTotal: this.impuestoIncluido ? Math.round((base - desc) * 100) / 100 : bruto,
+          descuento: Math.round((baseAntes - baseDesc) * 100) / 100,
+          subTotal: this.impuestoIncluido ? Math.round(baseDesc * 100) / 100 : bruto,
         };
       }),
     );
     this.recalcularTotales();
   }
 
-  /** Importe del descuento de una línea: bruto × % / 100 (2 decimales) */
-  private calcularDescuentoLinea(bruto: number): number {
-    const pct = this.pctDescuento();
-    return pct ? Math.round(bruto * pct) / 100 : 0;
-  }
 
   private cargarProductos() {
     this.api.get<any[]>('/inventario/existencias').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -640,10 +637,11 @@ export class CotizacionesForm implements OnInit {
     const cantidad = row.cantidad ?? 0;
     const precio = row.precio ?? 0;
     const bruto = Math.round(cantidad * precio * 100) / 100;
-    const base = this.baseImponible(bruto, row.impuestoId);
-    row.descuento = this.calcularDescuentoLinea(base);
-    // Subtotal de la fila = base descontada (cuadra con el pie: Σ filas = Subtotal)
-    row.subTotal = this.impuestoIncluido ? Math.round((base - row.descuento) * 100) / 100 : bruto;
+    const brutoDesc = Math.round(bruto * (1 - this.pctDescuento() / 100) * 100) / 100;
+    const baseAntes = this.baseImponible(bruto, row.impuestoId);
+    const baseDesc = this.baseImponible(brutoDesc, row.impuestoId);
+    row.descuento = Math.round((baseAntes - baseDesc) * 100) / 100;
+    row.subTotal = this.impuestoIncluido ? Math.round(baseDesc * 100) / 100 : bruto;
     this.filas.update((f) => [...f]);
     this.recalcularTotales();
   }
@@ -660,21 +658,20 @@ export class CotizacionesForm implements OnInit {
       const b = Math.round((r.cantidad ?? 0) * (r.precio ?? 0) * 100) / 100;
       bruto += b;
       if (this.impuestoIncluido) {
-        // Misma regla que factura/POS: descuento sobre la base sin IVA e
-        // ISV sobre la base descontada (acumulado sin redondeo por línea).
         const tasa = this.tasaPorId(r.impuestoId);
-        const baseLinea = tasa > 0 ? b / (1 + tasa) : b;
-        const descLinea = baseLinea * (pct / 100);
+        const brutoDesc = Math.round(b * (1 - pct / 100) * 100) / 100;
+        const baseLinea = tasa > 0 ? Math.round(brutoDesc / (1 + tasa) * 100) / 100 : brutoDesc;
+        const baseAntes = tasa > 0 ? Math.round(b / (1 + tasa) * 100) / 100 : b;
         base += baseLinea;
-        descuento += descLinea;
-        impuesto += (baseLinea - descLinea) * tasa;
+        descuento += Math.round((baseAntes - baseLinea) * 100) / 100;
+        impuesto += Math.round((brutoDesc - baseLinea) * 100) / 100;
       } else {
         descuento += r.descuento ?? 0;
         const baseNeta = b - (r.descuento ?? 0);
         impuesto += Math.round(baseNeta * this.tasaDeLinea(r) * 100) / 100;
       }
     }
-    const subTotal = Math.round((this.impuestoIncluido ? base - descuento : bruto) * 100) / 100;
+    const subTotal = Math.round((this.impuestoIncluido ? base : bruto) * 100) / 100;
     descuento = Math.round(descuento * 100) / 100;
     impuesto = Math.round(impuesto * 100) / 100;
     const total = Math.round(

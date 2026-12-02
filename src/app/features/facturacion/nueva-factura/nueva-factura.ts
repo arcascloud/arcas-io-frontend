@@ -1169,17 +1169,12 @@ export class NuevaFactura implements OnInit {
     const tasa = this.tasaDeLinea(row);
 
     if (this.impuestoIncluido) {
-      // Orden correcto: base = precio/(1+tasa) → descuento sobre ESA base →
-      // ISV recalculado sobre la base ya descontada. Ej. 35/1.18 = 29.66;
-      // con 5%: desc 1.48, base 28.18, ISV 5.07, total 33.25.
-      const brutoR = Math.round(bruto * 100) / 100;
-      const base = Math.round((tasa > 0 ? brutoR / (1 + tasa) : brutoR) * 100) / 100;
-      const descMonto = Math.round(base * (descuento / 100) * 100) / 100;
-      const baseDesc = Math.round((base - descMonto) * 100) / 100;
-      const isvCalculado = Math.round(baseDesc * tasa * 100) / 100;
+      const brutoDescR = Math.round(brutoDesc * 100) / 100;
+      const baseDesc = Math.round((tasa > 0 ? brutoDescR / (1 + tasa) : brutoDescR) * 100) / 100;
+      const isvCalculado = Math.round((brutoDescR - baseDesc) * 100) / 100;
       row.impuesto = exenta ? 0 : isvCalculado;
       row.impuestoExcento = exenta ? isvCalculado : 0;
-      row.subTotal = Math.round((baseDesc + isvCalculado) * 100) / 100;
+      row.subTotal = brutoDescR;
     } else {
       const isvCalculado = Math.round(brutoDesc * tasa * 100) / 100;
       row.impuesto = exenta ? 0 : isvCalculado;
@@ -1243,15 +1238,15 @@ export class NuevaFactura implements OnInit {
       const b = (r.cantidad ?? 0) * (r.precioventa ?? 0);
       bruto += b;
       if (this.impuestoIncluido) {
-        // Descuento sobre la BASE SIN IVA (136.99 × 5% = 6.85), no sobre el
-        // precio con impuesto (160 × 5% = 8.00).
         const tasa = this.tasaDeLinea(r);
-        const baseLinea = tasa > 0 ? b / (1 + tasa) : b;
-        const descLinea = baseLinea * ((r.descuento ?? 0) / 100);
+        const bR = Math.round(b * 100) / 100;
+        const brutoDesc = Math.round(bR * (1 - (r.descuento ?? 0) / 100) * 100) / 100;
+        const baseLinea = tasa > 0 ? Math.round(brutoDesc / (1 + tasa) * 100) / 100 : brutoDesc;
+        const baseAntes = tasa > 0 ? Math.round(bR / (1 + tasa) * 100) / 100 : bR;
         base += baseLinea;
-        descuento += descLinea;
+        descuento += Math.round((baseAntes - baseLinea) * 100) / 100;
         const exenta = (r.impuestoExcento ?? 0) > 0 && (r.impuesto ?? 0) === 0;
-        if (!exenta) impuesto += (baseLinea - descLinea) * tasa;
+        if (!exenta) impuesto += Math.round((brutoDesc - baseLinea) * 100) / 100;
         impuestoExcento += r.impuestoExcento ?? 0;
       } else {
         base += b;
@@ -1260,9 +1255,7 @@ export class NuevaFactura implements OnInit {
         impuestoExcento += r.impuestoExcento ?? 0;
       }
     }
-    // MISMA regla que pos-rapido: "Subtotal venta" = base YA descontada
-    // (136.99 − 6.85 = 130.14) y Gran Total = Subtotal + Impuesto (152.00).
-    const subTotal = this.impuestoIncluido ? base - descuento : bruto;
+    const subTotal = this.impuestoIncluido ? base : bruto;
     const total = this.impuestoIncluido
       ? subTotal + impuesto
       : subTotal - descuento + impuesto;

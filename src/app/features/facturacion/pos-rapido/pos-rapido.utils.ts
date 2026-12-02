@@ -80,16 +80,13 @@ export function calcularLinea(
   const baseBruta = redondear(bruto * (1 - descuentoPct / 100));
 
   if (params.precioIncluyeImpuesto) {
-    // El precio ya trae ISV: base = precio/(1+tasa), el descuento se aplica
-    // a ESA base y el ISV se recalcula sobre la base descontada.
-    const base = tasa > 0 ? redondear(bruto / (1 + tasa)) : bruto;
-    const descMonto = redondear(base * (descuentoPct / 100));
-    const baseDesc = redondear(base - descMonto);
-    const isv = redondear(baseDesc * tasa);
+    const brutoDesc = redondear(bruto * (1 - descuentoPct / 100));
+    const baseDesc = tasa > 0 ? redondear(brutoDesc / (1 + tasa)) : brutoDesc;
+    const isv = redondear(brutoDesc - baseDesc);
     return {
       impuesto: exenta ? 0 : isv,
       impuestoExcento: exenta ? isv : 0,
-      subTotal: redondear(baseDesc + isv),
+      subTotal: brutoDesc,
     };
   }
 
@@ -105,9 +102,8 @@ export function calcularLinea(
  * Totales del ticket a partir de las líneas ya calculadas.
  *
  * Cuando `precioIncluyeImpuesto` es true, el precio de venta YA trae el ISV:
- * el `bruto` mostrado debe ser la base neta (sin impuesto) para que la
- * identidad `Subtotal - Descuento + Impuesto = Gran Total` sea válida.
- * Ejemplo: 21.00 / 1.15 = 18.26 + 2.74 = 21.00.
+ * `bruto` es la base neta descontada y la identidad válida es
+ * `Subtotal + Impuesto = Gran Total`.
  */
 export function calcularTotales(filas: LineaPos[], params?: ParametrosImpuesto): TotalesPos {
   const incluido = params?.precioIncluyeImpuesto === true;
@@ -131,11 +127,12 @@ export function calcularTotales(filas: LineaPos[], params?: ParametrosImpuesto):
     const tasaFila = resolverTasa(params, fila.impuestoId);
     const exenta = (fila.impuestoExcento ?? 0) > 0 && (fila.impuesto ?? 0) === 0;
     if (incluido) {
-      const baseLinea = tasaFila > 0 ? b / (1 + tasaFila) : b;
-      const descLinea = baseLinea * (fila.descuentoPct / 100);
+      const brutoDesc = redondear(b * (1 - fila.descuentoPct / 100));
+      const baseLinea = tasaFila > 0 ? redondear(brutoDesc / (1 + tasaFila)) : brutoDesc;
+      const baseAntes = tasaFila > 0 ? redondear(b / (1 + tasaFila)) : b;
       base += baseLinea;
-      descuento += descLinea;
-      if (!exenta) impuesto += (baseLinea - descLinea) * tasaFila;
+      descuento += redondear(baseAntes - baseLinea);
+      if (!exenta) impuesto += redondear(brutoDesc - baseLinea);
     } else {
       const brutoFila = redondear(b);
       bruto += brutoFila;
@@ -159,7 +156,7 @@ export function calcularTotales(filas: LineaPos[], params?: ParametrosImpuesto):
     items += fila.cantidad;
   }
 
-  const subTotalR = redondear(incluido ? base - descuento : bruto);
+  const subTotalR = redondear(incluido ? base : bruto);
   const impuestoR = redondear(impuesto);
   const descuentoR = redondear(descuento);
   const baseGravada15R = redondear(baseGravada15);
@@ -171,6 +168,7 @@ export function calcularTotales(filas: LineaPos[], params?: ParametrosImpuesto):
 
   return {
     bruto: subTotalR,
+    subtotalBruto: redondear(incluido ? base + descuento : bruto),
     descuento: descuentoR,
     impuesto: impuestoR,
     total: incluido ? redondear(subTotalR + impuestoR) : redondear(total),

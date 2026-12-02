@@ -67,6 +67,7 @@ export interface LineaPos {
 /** Totales del ticket */
 export interface TotalesPos {
   bruto: number;
+  subtotalBruto: number;
   descuento: number;
   impuesto: number;
   total: number;

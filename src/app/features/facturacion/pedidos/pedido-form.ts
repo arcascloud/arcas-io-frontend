@@ -920,15 +920,12 @@ export class PedidoForm implements OnInit {
     const tasa = this.tasaDeLinea(row);
 
     if (this.impuestoIncluido) {
-      // Misma regla que factura/pos: base = precio/(1+tasa), descuento sobre
-      // esa base e ISV recalculado sobre la base ya descontada.
-      const base = Math.round((tasa > 0 ? bruto / (1 + tasa) : bruto) * 100) / 100;
-      const descMonto = Math.round(base * (descPct / 100) * 100) / 100;
-      const baseDesc = Math.round((base - descMonto) * 100) / 100;
-      const isvCalculado = Math.round(baseDesc * tasa * 100) / 100;
+      const brutoDescR = Math.round(bruto * (1 - descPct / 100) * 100) / 100;
+      const baseDesc = Math.round((tasa > 0 ? brutoDescR / (1 + tasa) : brutoDescR) * 100) / 100;
+      const isvCalculado = Math.round((brutoDescR - baseDesc) * 100) / 100;
       row.impuesto = exenta ? 0 : isvCalculado;
       row.impuestoExcento = exenta ? isvCalculado : 0;
-      row.subTotal = Math.round((baseDesc + isvCalculado) * 100) / 100;
+      row.subTotal = brutoDescR;
     } else {
       const brutoDesc = bruto * (1 - descPct / 100);
       const isvCalculado = Math.round(brutoDesc * tasa * 100) / 100;
@@ -952,14 +949,14 @@ export class PedidoForm implements OnInit {
       const b = Math.round((r.cantidad ?? 0) * (r.precioventa ?? 0) * 100) / 100;
       bruto += b;
       if (this.impuestoIncluido) {
-        // Descuento sobre la BASE SIN IVA e ISV sobre la base descontada
         const tasa = this.tasaDeLinea(r);
-        const baseLinea = tasa > 0 ? b / (1 + tasa) : b;
-        const descLinea = baseLinea * ((r.descuento ?? 0) / 100);
+        const brutoDesc = Math.round(b * (1 - (r.descuento ?? 0) / 100) * 100) / 100;
+        const baseLinea = tasa > 0 ? Math.round(brutoDesc / (1 + tasa) * 100) / 100 : brutoDesc;
+        const baseAntes = tasa > 0 ? Math.round(b / (1 + tasa) * 100) / 100 : b;
         base += baseLinea;
-        descuento += descLinea;
+        descuento += Math.round((baseAntes - baseLinea) * 100) / 100;
         const exenta = (r.impuestoExcento ?? 0) > 0 && (r.impuesto ?? 0) === 0;
-        if (!exenta) impuesto += (baseLinea - descLinea) * tasa;
+        if (!exenta) impuesto += Math.round((brutoDesc - baseLinea) * 100) / 100;
         impuestoExcento += Number(r.impuestoExcento) || 0;
       } else {
         descuento += Math.round(b * ((r.descuento ?? 0) / 100) * 100) / 100;
@@ -967,8 +964,7 @@ export class PedidoForm implements OnInit {
         impuestoExcento += Number(r.impuestoExcento) || 0;
       }
     }
-    // Subtotal = base ya descontada; Gran Total = Subtotal + Impuesto
-    const subTotal = this.impuestoIncluido ? base - descuento : bruto;
+    const subTotal = this.impuestoIncluido ? base : bruto;
     const total = this.impuestoIncluido
       ? subTotal + impuesto
       : subTotal - descuento + impuesto;

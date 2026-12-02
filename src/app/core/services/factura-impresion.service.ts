@@ -384,6 +384,7 @@ export class FacturaImpresionService {
     // ----- Totales (desglose fiscal por tasa) -----
     const subtotal = Number(f?.subTotal) || 0;
     const descuento = Number(f?.descuento) || 0;
+    const subtotalBruto = Math.round((subtotal + descuento) * 100) / 100;
     const total = Number(f?.total) || 0;
     const imp = this.desgloseFiscal(f, data);
     const efectivoPagos = pagos.reduce((s: number, p: any) => s + (Number(p.importe_efectivo) || 0), 0);
@@ -392,8 +393,9 @@ export class FacturaImpresionService {
     const letras = this.totalEnLetras(total);
 
     content.push(
-      this.filaTicket('Subtotal:', 'L ' + this.formatNum(subtotal)),
+      this.filaTicket('Subtotal:', 'L ' + this.formatNum(subtotalBruto)),
       this.filaTicket('-Rebajas y Descuentos:', 'L ' + this.formatNum(descuento)),
+      this.filaTicket('Subtotal Venta:', 'L ' + this.formatNum(subtotal)),
       this.sepTicket(anchoUtil),
       this.filaTicket('Importe Exonerado:'.padStart(22, ' '), this.valorTicket(imp.exonerado)),
       this.filaTicket('Importe Excento:'.padStart(22, ' '), this.valorTicket(imp.excento)),
@@ -463,11 +465,11 @@ export class FacturaImpresionService {
   /**
    * Altura estimada del ticket en puntos (el PDF es de una sola página;
    * se calcula para que la bobina no sobre ni falte).
-   * Base: encabezado + datos + totales (13 líneas) + efectivo/cambio + pie legal.
+   * Base: encabezado + datos + totales (14 líneas) + efectivo/cambio + pie legal.
    * `extras`: bloque Cajero/TPV + bloques de constancia.
    */
   private alturaTicketPdf(items: number, pagos: number, corr: boolean, letrasLineas: number, extras = 0): number {
-    let alto = 415;
+    let alto = 426;
     if (corr) alto += 62;
     alto += extras;
     alto += items * 26;
@@ -569,6 +571,7 @@ export class FacturaImpresionService {
     // Totales / desglose fiscal (mismo bloque que el formato TICKET)
     const subtotal = Number(f?.subTotal) || 0;
     const descuento = Number(f?.descuento) || 0;
+    const subtotalBruto = Math.round((subtotal + descuento) * 100) / 100;
     const total = Number(f?.total) || 0;
     const imp = this.desgloseFiscal(f, data);
     const efectivoPagos = pagos.reduce((s: number, p: any) => s + (Number(p.importe_efectivo) || 0), 0);
@@ -577,14 +580,17 @@ export class FacturaImpresionService {
     const letras = this.totalEnLetras(total);
     const resumenPago = this.resumenPagoTicket(pagos, f);
 
-    const detRows = dets.map((d: any, i: number) => [
-      '' + (i + 1),
-      d.descripcion || d.codbarra || '',
-      '' + Number(d.cantidad),
-      'L ' + Number(d.precioventa).toFixed(2),
-      (Number(d.descuento) || 0) > 0 ? '-' + Number(d.descuento).toFixed(0) + '%' : '0%',
-      'L ' + Number(d.subTotal).toFixed(2),
-    ]);
+    const detRows = dets.map((d: any, i: number) => {
+      const pDesc = Number(d.p_descuento) || 0;
+      return [
+        '' + (i + 1),
+        d.descripcion || d.codbarra || '',
+        '' + Number(d.cantidad),
+        'L ' + Number(d.precioventa).toFixed(2),
+        pDesc > 0 ? '-' + pDesc.toFixed(0) + '%' : '0%',
+        'L ' + Number(d.subTotal).toFixed(2),
+      ];
+    });
 
     // ----- Encabezado a 2 columnas: empresa (izq.) / datos del documento (der.) -----
     const estado = this.getEstadoLabel(f);
@@ -682,8 +688,9 @@ export class FacturaImpresionService {
           columns: [
             { width: '*', text: '' },
             { width: 250, text: [
-              { text: 'Subtotal: ', bold: true }, 'L ' + subtotal.toFixed(2),
+              { text: 'Subtotal: ', bold: true }, 'L ' + subtotalBruto.toFixed(2),
               '\n', { text: '-Rebajas y Descuentos: ', bold: true }, 'L ' + descuento.toFixed(2),
+              '\n', { text: 'Subtotal Venta: ', bold: true }, 'L ' + subtotal.toFixed(2),
               '\n', { text: 'Importe Exonerado: ', bold: true }, 'L ' + imp.exonerado.toFixed(2),
               '\n', { text: 'Importe Excento: ', bold: true }, 'L ' + imp.excento.toFixed(2),
               '\n', { text: 'Importe Gravado 15%: ', bold: true }, 'L ' + imp.gravado15.toFixed(2),

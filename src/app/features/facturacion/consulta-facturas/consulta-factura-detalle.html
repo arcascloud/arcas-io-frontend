@@ -109,11 +109,15 @@
         <div class="totals-group">
           <div class="totals-row">
             <span class="totals-label">Subtotal</span>
-            <span class="totals-value">{{ moneda(factura()?.subTotal) }}</span>
+            <span class="totals-value">{{ moneda(subtotalBruto()) }}</span>
           </div>
           <div class="totals-row">
             <span class="totals-label">-Rebajas y Descuentos</span>
             <span class="totals-value">{{ moneda(factura()?.descuento ?? 0) }}</span>
+          </div>
+          <div class="totals-row">
+            <span class="totals-label">Subtotal Venta</span>
+            <span class="totals-value">{{ moneda(factura()?.subTotal) }}</span>
           </div>
           <div class="totals-row">
             <span class="totals-label">Importe Exonerado</span>
@@ -130,6 +134,14 @@
           <div class="totals-row">
             <span class="totals-label">Importe Gravado 18%</span>
             <span class="totals-value">{{ moneda(desglose().gravado18) }}</span>
+          </div>
+          <div class="totals-row">
+            <span class="totals-label">ISV 15%</span>
+            <span class="totals-value">{{ moneda(desglose().isv15) }}</span>
+          </div>
+          <div class="totals-row">
+            <span class="totals-label">ISV 18%</span>
+            <span class="totals-value">{{ moneda(desglose().isv18) }}</span>
           </div>
           <div class="totals-row totals-grand">
             <span class="totals-label">Total a pagar</span>

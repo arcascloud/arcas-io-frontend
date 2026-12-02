@@ -181,7 +181,7 @@
         <span>Gran Total</span>
       </div>
       <div class="pf-desglose-values monto">
-        <span>{{ formatearMoneda(state.totales().subtotalNeto) }}</span>
+        <span>{{ formatearMoneda(state.totales().subtotalBruto) }}</span>
         <span>{{ formatearMoneda(state.totales().baseGravada15) }}</span>
         <span>{{ formatearMoneda(state.totales().isv15) }}</span>
         <span>{{ formatearMoneda(state.totales().baseGravada18) }}</span>
@@ -252,15 +252,19 @@
           <div class="cart-summary">
             <div class="summary-line">
               <span>Subtotal</span>
+              <span>{{ formatearMoneda(state.totales().subtotalBruto) }}</span>
+            </div>
+            <div class="summary-line">
+              <span>Descuento</span>
+              <span>{{ formatearMoneda(state.totales().descuento) }}</span>
+            </div>
+            <div class="summary-line">
+              <span>Subtotal Venta</span>
               <span>{{ formatearMoneda(state.totales().bruto) }}</span>
             </div>
             <div class="summary-line">
               <span>Impuesto@if (state.etiquetaTasas(); as tasas) { ({{ tasas }}) }</span>
               <span>{{ formatearMoneda(state.totales().impuesto) }}</span>
-            </div>
-            <div class="summary-line">
-              <span>Descuento</span>
-              <span>{{ formatearMoneda(state.totales().descuento) }}</span>
             </div>
             <div class="summary-line summary-total">
               <span>Total</span>

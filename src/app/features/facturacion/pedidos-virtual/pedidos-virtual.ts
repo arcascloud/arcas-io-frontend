@@ -494,7 +494,7 @@ export class PedidosVirtual implements OnInit {
     }
     const total = R(bruto);
     const subtotal = this.impuestoIncluido && tasa > 0 ? R(total / (1 + tasa)) : total;
-    const impuesto = R(subtotal * tasa);
+    const impuesto = this.impuestoIncluido && tasa > 0 ? R(total - subtotal) : R(subtotal * tasa);
     return { subtotal, impuesto };
   }
 

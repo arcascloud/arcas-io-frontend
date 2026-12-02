@@ -144,9 +144,16 @@ export class ConsultaFacturaDetalle implements OnInit {
         excento: Number(imp.excento) || 0,
         gravado15: Number(imp.gravado15) || 0,
         gravado18: Number(imp.gravado18) || 0,
+        isv15: Number(imp.isv15) || 0,
+        isv18: Number(imp.isv18) || 0,
       };
     }
-    return { exonerado: 0, excento: 0, gravado15: Number(this.factura()?.impuesto) || 0, gravado18: 0 };
+    return { exonerado: 0, excento: 0, gravado15: Number(this.factura()?.impuesto) || 0, gravado18: 0, isv15: 0, isv18: 0 };
+  });
+
+  subtotalBruto = computed(() => {
+    const f = this.factura();
+    return Math.round(((Number(f?.subTotal) || 0) + (Number(f?.descuento) || 0)) * 100) / 100;
   });
 
   /** Total en letras formato ticket: "... OCHOCIENTOS CON 00/100" */
