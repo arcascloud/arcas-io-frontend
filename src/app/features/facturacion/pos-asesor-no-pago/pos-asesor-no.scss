@@ -443,7 +443,7 @@
 
 .pf-totales {
   display: grid;
-  grid-template-columns: repeat(4, minmax(auto, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.75rem 1.25rem;
   flex: 1 1 auto;
 }
@@ -470,6 +470,76 @@
   &--grand .pf-value {
     font-size: 1.3rem;
     color: var(--c-primary, #3d8bff);
+  }
+}
+
+.pf-desglose {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pf-desglose-header,
+.pf-desglose-values {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.15rem 0.5rem;
+  align-items: end;
+}
+
+.pf-desglose-header span {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--c-text-faint, #5f86ab);
+  font-weight: 700;
+  text-align: right;
+
+  &:first-child {
+    text-align: left;
+  }
+
+  small {
+    display: block;
+    font-size: 0.58rem;
+    opacity: 0.8;
+  }
+}
+
+.pf-desglose-values span {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--c-text, #fff);
+  text-align: right;
+
+  &:first-child {
+    text-align: left;
+  }
+}
+
+.pf-desglose-grand {
+  color: var(--c-primary, #3d8bff) !important;
+  font-size: 1rem !important;
+}
+
+.pf-desglose-conceptos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  padding-top: 0.2rem;
+  border-top: 1px solid var(--c-border, #1e2e3b);
+
+  span {
+    font-size: 0.68rem;
+    color: var(--c-text-faint, #5f86ab);
+  }
+
+  b {
+    margin-left: 0.25rem;
+    color: var(--c-text, #fff);
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -742,6 +812,15 @@
   .pf-totales {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.5rem 1rem;
+  }
+
+  .pf-desglose-header,
+  .pf-desglose-values {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .pf-desglose-conceptos {
+    gap: 0.2rem 0.75rem;
   }
 
   .pf-pago {

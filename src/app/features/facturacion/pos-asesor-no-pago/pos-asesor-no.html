@@ -170,22 +170,30 @@
 
   <!-- ═══════ PIE FIJO: totales + resumen de pago + Pagar ═══════ -->
   <div class="pos-footer" [class.con-carrito]="conCarrito()">
-    <div class="pf-totales">
-      <div class="pf-item">
-        <span class="pf-label">Subtotal venta</span>
-        <span class="pf-value monto">{{ formatearMoneda(state.totales().bruto) }}</span>
+    <div class="pf-desglose">
+      <div class="pf-desglose-header">
+        <span>Venta<small>Subtotal</small></span>
+        <span>Gravado 15%</span>
+        <span>ISV(15%)</span>
+        <span>Gravado 18%</span>
+        <span>ISV(18%)</span>
+        <span>Descuento</span>
+        <span>Gran Total</span>
       </div>
-      <div class="pf-item">
-        <span class="pf-label">Impuesto@if (state.etiquetaTasas(); as tasas) { ({{ tasas }}) }</span>
-        <span class="pf-value monto">{{ formatearMoneda(state.totales().impuesto) }}</span>
+      <div class="pf-desglose-values monto">
+        <span>{{ formatearMoneda(state.totales().subtotalBruto) }}</span>
+        <span>{{ formatearMoneda(state.totales().baseGravada15) }}</span>
+        <span>{{ formatearMoneda(state.totales().isv15) }}</span>
+        <span>{{ formatearMoneda(state.totales().baseGravada18) }}</span>
+        <span>{{ formatearMoneda(state.totales().isv18) }}</span>
+        <span>{{ formatearMoneda(state.totales().descuento) }}</span>
+        <span class="pf-desglose-grand">{{ formatearMoneda(state.totales().total) }}</span>
       </div>
-      <div class="pf-item">
-        <span class="pf-label">Descuento</span>
-        <span class="pf-value monto">{{ formatearMoneda(state.totales().descuento) }}</span>
-      </div>
-      <div class="pf-item pf-item--grand">
-        <span class="pf-label">Gran Total</span>
-        <span class="pf-value monto">{{ formatearMoneda(state.totales().total) }}</span>
+      <div class="pf-desglose-conceptos">
+        <span>Importe Exento <b>{{ formatearMoneda(state.totales().importeExentoNeto) }}</b></span>
+        <span>Importe Exonerado <b>{{ formatearMoneda(state.totales().importeExoneradoNeto) }}</b></span>
+        <span>Descuentos y Rebajas <b>{{ formatearMoneda(state.totales().descuento) }}</b></span>
+        <span>Total a Pagar <b>{{ formatearMoneda(state.totales().total) }}</b></span>
       </div>
     </div>
 
@@ -244,15 +252,19 @@
           <div class="cart-summary">
             <div class="summary-line">
               <span>Subtotal</span>
+              <span>{{ formatearMoneda(state.totales().subtotalBruto) }}</span>
+            </div>
+            <div class="summary-line">
+              <span>Descuento</span>
+              <span>{{ formatearMoneda(state.totales().descuento) }}</span>
+            </div>
+            <div class="summary-line">
+              <span>Subtotal Venta</span>
               <span>{{ formatearMoneda(state.totales().bruto) }}</span>
             </div>
             <div class="summary-line">
               <span>Impuesto@if (state.etiquetaTasas(); as tasas) { ({{ tasas }}) }</span>
               <span>{{ formatearMoneda(state.totales().impuesto) }}</span>
-            </div>
-            <div class="summary-line">
-              <span>Descuento</span>
-              <span>{{ formatearMoneda(state.totales().descuento) }}</span>
             </div>
             <div class="summary-line summary-total">
               <span>Total</span>
@@ -351,9 +363,10 @@
       </div>
 
       <div class="resumen-emision">
-        <div><span>Subtotal</span><strong>{{ formatearMoneda(state.totales().bruto) }}</strong></div>
-        <div><span>Impuesto@if (state.etiquetaTasas(); as tasas) { ({{ tasas }}) }</span><strong>{{ formatearMoneda(state.totales().impuesto) }}</strong></div>
+        <div><span>Subtotal</span><strong>{{ formatearMoneda(state.totales().subtotalBruto) }}</strong></div>
         <div><span>Descuento</span><strong>{{ formatearMoneda(state.totales().descuento) }}</strong></div>
+        <div><span>Subtotal Venta</span><strong>{{ formatearMoneda(state.totales().bruto) }}</strong></div>
+        <div><span>Impuesto@if (state.etiquetaTasas(); as tasas) { ({{ tasas }}) }</span><strong>{{ formatearMoneda(state.totales().impuesto) }}</strong></div>
         <div class="resumen-total"><span>Total</span><strong>{{ formatearMoneda(state.totales().total) }}</strong></div>
       </div>
     </div>
