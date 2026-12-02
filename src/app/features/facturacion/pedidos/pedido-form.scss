@@ -358,7 +358,7 @@ $columna-b-background: #1d2c38;
   .nf-totales-col-data {
     flex: 1;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 0.15rem 1.5rem;
     padding: 0.2rem 1rem;
 

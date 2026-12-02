@@ -181,10 +181,23 @@ export class NuevaFactura implements OnInit {
   varProducto = signal('');
   varPrecioVenta = signal(0);
 
-  totales = signal({ subTotal: 0, descuento: 0, impuesto: 0, total: 0, cambio: 0 });
+  totales = signal({
+    subTotal: 0,
+    descuento: 0,
+    impuesto: 0,
+    baseGravada15: 0,
+    isv15: 0,
+    baseGravada18: 0,
+    isv18: 0,
+    importeExentoNeto: 0,
+    importeExoneradoNeto: 0,
+    total: 0,
+    cambio: 0,
+  });
 
   private contadorFila = 0;
   private tasaImpuesto = 0.15;
+  private readonly TASA_ISV_18 = 0.18;
   private impuestoIncluido = false;
   private impuestos: any[] = [];
   /** Catálogo impuestoId → tasa (cada línea usa la de su producto) */
@@ -1234,18 +1247,26 @@ export class NuevaFactura implements OnInit {
     let descuento = 0;
     let impuesto = 0;
     let impuestoExcento = 0;
+    let baseGravada15 = 0;
+    let isv15 = 0;
+    let baseGravada18 = 0;
+    let isv18 = 0;
+    let importeExentoNeto = 0;
+    let importeExoneradoNeto = 0;
+
     for (const r of this.filas()) {
       const b = (r.cantidad ?? 0) * (r.precioventa ?? 0);
+      const tasa = this.tasaDeLinea(r);
+      const exenta = (r.impuestoExcento ?? 0) > 0 && (r.impuesto ?? 0) === 0;
       bruto += b;
+
       if (this.impuestoIncluido) {
-        const tasa = this.tasaDeLinea(r);
         const bR = Math.round(b * 100) / 100;
         const brutoDesc = Math.round(bR * (1 - (r.descuento ?? 0) / 100) * 100) / 100;
         const baseLinea = tasa > 0 ? Math.round(brutoDesc / (1 + tasa) * 100) / 100 : brutoDesc;
         const baseAntes = tasa > 0 ? Math.round(bR / (1 + tasa) * 100) / 100 : bR;
         base += baseLinea;
         descuento += Math.round((baseAntes - baseLinea) * 100) / 100;
-        const exenta = (r.impuestoExcento ?? 0) > 0 && (r.impuesto ?? 0) === 0;
         if (!exenta) impuesto += Math.round((brutoDesc - baseLinea) * 100) / 100;
         impuestoExcento += r.impuestoExcento ?? 0;
       } else {
@@ -1253,6 +1274,21 @@ export class NuevaFactura implements OnInit {
         descuento += b * ((r.descuento ?? 0) / 100);
         impuesto += r.impuesto ?? 0;
         impuestoExcento += r.impuestoExcento ?? 0;
+      }
+
+      const impuestoNetoLinea =
+        exenta && this.impuestoIncluido ? (r.impuestoExcento ?? 0) : (r.impuesto ?? 0);
+      const baseNeta = Math.round(((r.subTotal ?? 0) - impuestoNetoLinea) * 100) / 100;
+      if (exenta && tasa > 0) {
+        importeExoneradoNeto += baseNeta;
+      } else if (tasa === 0) {
+        importeExentoNeto += baseNeta;
+      } else if (Math.abs(tasa - this.TASA_ISV_18) < 0.0001) {
+        baseGravada18 += baseNeta;
+        isv18 += r.impuesto ?? 0;
+      } else {
+        baseGravada15 += baseNeta;
+        isv15 += r.impuesto ?? 0;
       }
     }
     const subTotal = this.impuestoIncluido ? base : bruto;
@@ -1266,6 +1302,12 @@ export class NuevaFactura implements OnInit {
       subTotal: Math.round(subTotal * 100) / 100,
       descuento: Math.round(descuento * 100) / 100,
       impuesto: Math.round(impuesto * 100) / 100,
+      baseGravada15: Math.round(baseGravada15 * 100) / 100,
+      isv15: Math.round(isv15 * 100) / 100,
+      baseGravada18: Math.round(baseGravada18 * 100) / 100,
+      isv18: Math.round(isv18 * 100) / 100,
+      importeExentoNeto: Math.round(importeExentoNeto * 100) / 100,
+      importeExoneradoNeto: Math.round(importeExoneradoNeto * 100) / 100,
       total: Math.round(total * 100) / 100,
       cambio: Math.max(0, Number(efectivo) - total),
     });

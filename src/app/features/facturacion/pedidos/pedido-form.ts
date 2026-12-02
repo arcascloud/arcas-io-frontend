@@ -208,7 +208,18 @@ export class PedidoForm implements OnInit {
   @ViewChild('buscadorProductos') buscadorProductos?: AutoComplete;
   productoSeleccionado = signal<FilaPedido | null>(null);
 
-  totales = signal({ subTotal: 0, descuento: 0, impuesto: 0, total: 0 });
+  totales = signal({
+    subTotal: 0,
+    descuento: 0,
+    impuesto: 0,
+    baseGravada15: 0,
+    isv15: 0,
+    baseGravada18: 0,
+    isv18: 0,
+    importeExentoNeto: 0,
+    importeExoneradoNeto: 0,
+    total: 0,
+  });
 
   //── Catálogos ──
   private productosArray: any[] = [];
@@ -222,6 +233,7 @@ export class PedidoForm implements OnInit {
   private tasasImpuestos = new Map<number, number>();
   private impuestoId: number | null = null;
   private tasaImpuesto = 0;
+  private readonly TASA_ISV_18 = 0.18;
   tasaImpuestoPct = 0;
   /** true = el precio de venta YA incluye el ISV (param-fac sn_impuestoincluido) */
   private impuestoIncluido = false;
@@ -945,23 +957,44 @@ export class PedidoForm implements OnInit {
     let descuento = 0;
     let impuesto = 0;
     let impuestoExcento = 0;
+    let baseGravada15 = 0;
+    let isv15 = 0;
+    let baseGravada18 = 0;
+    let isv18 = 0;
+    let importeExentoNeto = 0;
+    let importeExoneradoNeto = 0;
     for (const r of this.filas()) {
       const b = Math.round((r.cantidad ?? 0) * (r.precioventa ?? 0) * 100) / 100;
+      const tasa = this.tasaDeLinea(r);
+      const exenta = (r.impuestoExcento ?? 0) > 0 && (r.impuesto ?? 0) === 0;
       bruto += b;
       if (this.impuestoIncluido) {
-        const tasa = this.tasaDeLinea(r);
         const brutoDesc = Math.round(b * (1 - (r.descuento ?? 0) / 100) * 100) / 100;
         const baseLinea = tasa > 0 ? Math.round(brutoDesc / (1 + tasa) * 100) / 100 : brutoDesc;
         const baseAntes = tasa > 0 ? Math.round(b / (1 + tasa) * 100) / 100 : b;
         base += baseLinea;
         descuento += Math.round((baseAntes - baseLinea) * 100) / 100;
-        const exenta = (r.impuestoExcento ?? 0) > 0 && (r.impuesto ?? 0) === 0;
         if (!exenta) impuesto += Math.round((brutoDesc - baseLinea) * 100) / 100;
         impuestoExcento += Number(r.impuestoExcento) || 0;
       } else {
         descuento += Math.round(b * ((r.descuento ?? 0) / 100) * 100) / 100;
         impuesto += Number(r.impuesto) || 0;
         impuestoExcento += Number(r.impuestoExcento) || 0;
+      }
+
+      const impuestoNetoLinea =
+        exenta && this.impuestoIncluido ? (r.impuestoExcento ?? 0) : (r.impuesto ?? 0);
+      const baseNeta = Math.round(((r.subTotal ?? 0) - impuestoNetoLinea) * 100) / 100;
+      if (exenta && tasa > 0) {
+        importeExoneradoNeto += baseNeta;
+      } else if (tasa === 0) {
+        importeExentoNeto += baseNeta;
+      } else if (Math.abs(tasa - this.TASA_ISV_18) < 0.0001) {
+        baseGravada18 += baseNeta;
+        isv18 += Number(r.impuesto) || 0;
+      } else {
+        baseGravada15 += baseNeta;
+        isv15 += Number(r.impuesto) || 0;
       }
     }
     const subTotal = this.impuestoIncluido ? base : bruto;
@@ -974,6 +1007,12 @@ export class PedidoForm implements OnInit {
       subTotal: Math.round(subTotal * 100) / 100,
       descuento: Math.round(descuento * 100) / 100,
       impuesto: Math.round(impuesto * 100) / 100,
+      baseGravada15: Math.round(baseGravada15 * 100) / 100,
+      isv15: Math.round(isv15 * 100) / 100,
+      baseGravada18: Math.round(baseGravada18 * 100) / 100,
+      isv18: Math.round(isv18 * 100) / 100,
+      importeExentoNeto: Math.round(importeExentoNeto * 100) / 100,
+      importeExoneradoNeto: Math.round(importeExoneradoNeto * 100) / 100,
       total: Math.round(total * 100) / 100,
     });
   }

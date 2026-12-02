@@ -352,9 +352,33 @@
               <div>{{ moneda(totales().subTotal) }}</div>
             </div>
             <div class="nf-total-block nf-total-grand">
-              <div>Impuesto</div>
-              <div>{{ moneda(totales().impuesto) }}</div>
+              <div>Gravado 15%</div>
+              <div>{{ moneda(totales().baseGravada15) }}</div>
             </div>
+            <div class="nf-total-block nf-total-grand">
+              <div>ISV 15%</div>
+              <div>{{ moneda(totales().isv15) }}</div>
+            </div>
+            <div class="nf-total-block nf-total-grand">
+              <div>Gravado 18%</div>
+              <div>{{ moneda(totales().baseGravada18) }}</div>
+            </div>
+            <div class="nf-total-block nf-total-grand">
+              <div>ISV 18%</div>
+              <div>{{ moneda(totales().isv18) }}</div>
+            </div>
+            @if (totales().importeExentoNeto > 0) {
+              <div class="nf-total-block nf-total-grand">
+                <div>Importe Exento</div>
+                <div>{{ moneda(totales().importeExentoNeto) }}</div>
+              </div>
+            }
+            @if (totales().importeExoneradoNeto > 0) {
+              <div class="nf-total-block nf-total-grand">
+                <div>Importe Exonerado</div>
+                <div>{{ moneda(totales().importeExoneradoNeto) }}</div>
+              </div>
+            }
             <div class="nf-total-block nf-total-grand">
               <div>Descuento</div>
               <div>- {{ moneda(totales().descuento) }}</div>
