@@ -203,6 +203,8 @@ export const MAESTRO_DETALLE: Record<string, MaestroDetalleConfig> = {
     camposMae: [
       { key: 'Nombrecliente', label: 'Nombre Cliente', tipo: 'texto', requerido: true },
       { key: 'direccion', label: 'Dirección', tipo: 'texto', requerido: true },
+      { key: 'correo', label: 'Correo', tipo: 'texto', requerido: false },
+      { key: 'celular', label: 'Nro Celular', tipo: 'texto', requerido: true },
       { key: 'atendio', label: 'Atendió', tipo: 'texto', requerido: true },
       {
         key: 'gestorId',

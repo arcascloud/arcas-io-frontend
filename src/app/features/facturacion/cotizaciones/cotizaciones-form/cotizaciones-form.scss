@@ -98,9 +98,10 @@
 }
 .toolbar-campos {
   display: grid;
-  // Fila 1: Nombre Cliente + Dirección · Fila 2: Atendió + Gestor
+  // Fila 1: Nombre Cliente + Dirección + Correo
+  // Fila 2: Nro Celular + Atendió + Gestor
   // Fila 3 col 1: acciones (Nueva/Guardar/PDF/correo/WhatsApp)
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.75rem 1rem;
   width: 100%;
 

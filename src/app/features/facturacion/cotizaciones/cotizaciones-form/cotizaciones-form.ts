@@ -163,6 +163,8 @@ export class CotizacionesForm implements OnInit {
     this.form = this.fb.group({
       Nombrecliente: ['', Validators.required],
       direccion: ['', Validators.required],
+      correo: ['', Validators.pattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)],
+      celular: ['', Validators.required],
       atendio: ['', Validators.required],
       gestorId: [null as number | null, Validators.required],
       descuentoId: [null as number | null],
@@ -335,6 +337,8 @@ export class CotizacionesForm implements OnInit {
         this.form.patchValue({
           Nombrecliente: mae.Nombrecliente,
           direccion: mae.direccion,
+          correo: mae.correo ?? '',
+          celular: mae.celular ?? '',
           atendio: mae.atendio,
           gestorId: mae.gestorId,
           descuentoId: mae.descuentoId ?? null,
@@ -737,6 +741,8 @@ export class CotizacionesForm implements OnInit {
     const maeBody = {
       Nombrecliente: raw.Nombrecliente,
       direccion: raw.direccion,
+      correo: raw.correo ?? '',
+      celular: raw.celular ?? '',
       atendio: raw.atendio,
       gestorId: raw.gestorId,
       descuentoId: raw.descuentoId ?? null,
@@ -917,7 +923,9 @@ export class CotizacionesForm implements OnInit {
   }
 
   abrirDialogCorreo(): void {
-    this.emailDestino.set('');
+    // Prellena el destinatario con el correo del cliente de la cotización
+    const correo = this.mae()?.correo || this.form.value.correo || '';
+    this.emailDestino.set(correo);
     this.dialogCorreo.set(true);
   }
 

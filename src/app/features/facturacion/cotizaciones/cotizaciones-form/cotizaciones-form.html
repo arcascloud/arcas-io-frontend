@@ -25,6 +25,14 @@
                   <input pInputText [pSize]="'small'" formControlName="direccion" placeholder="Dirección" [ngClass]="{ 'ng-invalid': invalid('direccion') }" />
                 </div>
                 <div class="campo">
+                  <label>Correo</label>
+                  <input pInputText [pSize]="'small'" formControlName="correo" type="email" placeholder="correo@ejemplo.com" [ngClass]="{ 'ng-invalid': invalid('correo') }" />
+                </div>
+                <div class="campo">
+                  <label>Nro Celular <span class="req">*</span></label>
+                  <input pInputText [pSize]="'small'" formControlName="celular" placeholder="9480-9806" [ngClass]="{ 'ng-invalid': invalid('celular') }" />
+                </div>
+                <div class="campo">
                   <label>Atendió <span class="req">*</span></label>
                   <input pInputText [pSize]="'small'" formControlName="atendio" placeholder="Quien atendió" [ngClass]="{ 'ng-invalid': invalid('atendio') }" />
                 </div>

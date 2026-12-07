@@ -98,6 +98,49 @@
         }
       </div>
     }
+
+    <!-- Pie de subtotales · patrón nf-totales de Nueva Factura
+         Separa las bases gravadas y el ISV de cada tasa (15% / 18%). -->
+    <div class="nf-totales rest-pie-totales">
+      <div class="nf-totales-split">
+        <div class="nf-totales-col-data">
+          <div class="nf-total-block nf-total-grand">
+            <div class="font-bold">Subtotal</div>
+            <div>{{ moneda(pieTotales().subTotal) }}</div>
+          </div>
+          <div class="nf-total-block nf-total-grand">
+            <div class="font-bold">Gravado 15%</div>
+            <div>{{ moneda(pieTotales().baseGravada15) }}</div>
+          </div>
+          <div class="nf-total-block nf-total-grand">
+            <div class="font-bold">ISV 15%</div>
+            <div>{{ moneda(pieTotales().isv15) }}</div>
+          </div>
+          <div class="nf-total-block nf-total-grand">
+            <div class="font-bold">Gravado 18%</div>
+            <div>{{ moneda(pieTotales().baseGravada18) }}</div>
+          </div>
+          <div class="nf-total-block nf-total-grand">
+            <div class="font-bold">ISV 18%</div>
+            <div>{{ moneda(pieTotales().isv18) }}</div>
+          </div>
+          @if (pieTotales().importeExento > 0) {
+            <div class="nf-total-block nf-total-grand">
+              <div class="font-bold">Importe Exento</div>
+              <div>{{ moneda(pieTotales().importeExento) }}</div>
+            </div>
+          }
+          <div class="nf-total-block nf-total-grand">
+            <div class="font-bold">Descuento</div>
+            <div>− {{ moneda(pieTotales().descuento) }}</div>
+          </div>
+          <div class="nf-total-block nf-total-grand">
+            <div class="font-bold">Gran Total</div>
+            <div>{{ moneda(pieTotales().total) }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 </div>
 

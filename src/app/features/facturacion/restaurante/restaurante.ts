@@ -185,6 +185,63 @@ export class Restaurante implements OnInit {
   /** Config de ISV (tasa, precio con ISV incluido) y sn_imprimefactura (param-fac módulo 3) */
   isv = signal<ConfigISV>({ tasa: 0, incluido: false, snImprimeFactura: false });
 
+  /** Tasa de ISV especial (turismo/hostelería) — misma constante que Nueva Factura. */
+  private readonly TASA_ISV_18 = 0.18;
+
+  /**
+   * Pie de subtotales (patrón `nf-totales` de Nueva Factura): separa las bases
+   * gravadas y el ISV de cada tasa que exista en la orden (15% y 18%), más el
+   * importe exento. Se calcula desde las líneas con la tasa DEL PRODUCTO
+   * (`srv.tasaDeProducto`) y cuadra con la cabecera del backend:
+   * `total = subTotal + impuesto − descuento`.
+   */
+  pieTotales = computed(() => {
+    const cfg = this.isv();
+    let subTotal = 0;
+    let descuento = 0;
+    let impuesto = 0;
+    let baseGravada15 = 0;
+    let isv15 = 0;
+    let baseGravada18 = 0;
+    let isv18 = 0;
+    let importeExento = 0;
+
+    for (const it of this.items()) {
+      const tasa = this.srv.tasaDeProducto(it.productoId, cfg);
+      const bruto = Number(it.subtotal) || 0;
+      const desc = Number(it.descuento) || 0;
+      const isv = Number(it.impuesto) || 0;
+      const baseNeta = bruto - desc;
+
+      subTotal += bruto;
+      descuento += desc;
+      impuesto += isv;
+
+      if (tasa <= 0) {
+        importeExento += baseNeta;
+      } else if (Math.abs(tasa - this.TASA_ISV_18) < 0.0001) {
+        baseGravada18 += baseNeta;
+        isv18 += isv;
+      } else {
+        baseGravada15 += baseNeta;
+        isv15 += isv;
+      }
+    }
+
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    return {
+      subTotal: r2(subTotal),
+      descuento: r2(descuento),
+      impuesto: r2(impuesto),
+      baseGravada15: r2(baseGravada15),
+      isv15: r2(isv15),
+      baseGravada18: r2(baseGravada18),
+      isv18: r2(isv18),
+      importeExento: r2(importeExento),
+      total: r2(subTotal + impuesto - descuento),
+    };
+  });
+
   // ── Descuento global (catálogo tposdescuentos, mismo flujo que pos-rapido) ──
   descuentos = signal<{ label: string; value: number; porcentaje: number }[]>([]);
   descuentoId = signal<number | null>(null);

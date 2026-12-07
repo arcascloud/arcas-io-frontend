@@ -95,6 +95,16 @@ export class RestauranteService {
   }
 
   /**
+   * Tasa ISV de un producto: catálogo `impuestoId → tasa` (misma regla que
+   * `calcularLinea`) con respaldo a la tasa global del param-fac módulo 3.
+   * Lo usa el pie de subtotales del restaurante para separar ISV 15% / 18%.
+   */
+  tasaDeProducto(productoId: number | null | undefined, cfg: ConfigISV): number {
+    const impuestoId = productoId != null ? this.impuestosPorProducto.get(Number(productoId)) : undefined;
+    return impuestoId != null ? cfg.tasas?.[String(impuestoId)] ?? cfg.tasa : cfg.tasa;
+  }
+
+  /**
    * Base, descuento e ISV de una línea con la tasa DEL PRODUCTO.
    * `bruto` se devuelve como base imponible (precio sin IVA) para que el
    * backend sume `subtotal + impuesto − descuento` y dé el total correcto.
@@ -106,8 +116,7 @@ export class RestauranteService {
     descuentoPct = 0,
     productoId?: number | null,
   ): { bruto: number; impuesto: number; descuento: number } {
-    const impuestoId = productoId != null ? this.impuestosPorProducto.get(Number(productoId)) : undefined;
-    const tasa = impuestoId != null ? cfg.tasas?.[String(impuestoId)] ?? cfg.tasa : cfg.tasa;
+    const tasa = this.tasaDeProducto(productoId, cfg);
     const total = this.round2(cantidad * precio);
     const base = cfg.incluido && tasa > 0 ? this.round2(total / (1 + tasa)) : total;
     const descuento = this.round2(base * (descuentoPct / 100));
